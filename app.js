@@ -19,7 +19,14 @@ M.seed = async () => {
   const seeded = new Set(S.meta.seeded || []);
   const fresh = M.C.seedLessons().filter(l => !S.items.has(l.id) && !seeded.has(l.id));
   if (fresh.length) { await M.DB.put('items', ...fresh); fresh.forEach(l => S.items.set(l.id, l)); }
-  await S.saveMeta({ seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
+  if ((S.meta.lessonsV || 0) < 2) {
+    for (const l of M.C.seedLessons()) {
+      const cur = S.items.get(l.id); if (!cur) continue;
+      const up = { ...cur, title: l.title, desc: l.desc, goal: l.goal, exercise: l.exercise, url: cur.url && cur.url !== l.url && !/^https:\/\/(www\.)?(affinity\.studio|canva\.com|help\.figma\.com)/.test(cur.url) ? cur.url : l.url };
+      await M.DB.put('items', up); S.items.set(up.id, up);
+    }
+  }
+  await S.saveMeta({ lessonsV: 2, seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
 };
 
 M.route = () => { const h = location.hash.slice(1); return M.pages[h] ? h : 'today'; };
@@ -39,7 +46,6 @@ M.render = () => {
   main.innerHTML = M.pages[route]();
   document.querySelectorAll('#nav a').forEach(a => { const on = a.dataset.r === route; a.classList.toggle('on', on); on ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current'); });
   document.getElementById('bar-title').textContent = NAV.find(n => n[0] === route)[1];
-  M.after?.[route]?.();
   M.Files.hydrate(main);
   /* تحديث النافذة المفتوحة (قائمة كل المهام) بعد أي تغيير */
   if (document.querySelector('#modal [aria-label="كل المهام المفتوحة"]')) M.actions.allTasks();
@@ -49,6 +55,7 @@ M.render = () => {
     el?.focus({ preventScroll: true });
     if (caret != null) try { el.setSelectionRange(caret, caret); } catch (e) {}
   }
+  M.after?.[route]?.();
   lastRoute = route;
   M.Timer.paint();
 };
@@ -78,7 +85,8 @@ function bind() {
     } else if (el.dataset.stage !== undefined) {
       const id = M.state.brand, i = el.dataset.stage, val = el.value;
       later('st-' + i, () => { const b = S.get(id); if (b) S.patch(id, { answers: { ...b.answers, [i]: val }, activity: [...new Set([...(b.activity || []), U.today()])] }); });
-    } else if (el.dataset.dr) { M.state.dr[el.dataset.dr] = el.value; M.state.dr.report = ''; }
+    } else if (el.dataset.draft !== undefined) { M.state.draft = el.value; el.style.height = 'auto'; el.style.height = Math.min(el.scrollHeight, 160) + 'px'; }
+    else if (el.dataset.dr) { M.state.dr[el.dataset.dr] = el.value; M.state.dr.report = ''; }
     else if (el.dataset.set && !['checkbox', 'select-one'].includes(el.type)) {
       const k = el.dataset.set, val = el.value;
       later('set-' + k, () => saveSetting(k, val));
@@ -98,7 +106,8 @@ function bind() {
     await S.saveSettings({ [k]: v });
     if ((k === 'focusMin') && !M.Timer.running()) M.Timer.set(v);
   }
-  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { if (document.getElementById('viewer')) return M.actions.closeViewer(); UI.close(); document.body.classList.remove('nav-open'); } });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && e.target.id === 'chat-in') { e.preventDefault(); e.target.form.requestSubmit(); }
+    if (e.key === 'Escape') { if (document.getElementById('viewer')) return M.actions.closeViewer(); UI.close(); document.body.classList.remove('nav-open'); } });
   window.addEventListener('hashchange', () => { flush(); UI.close(); document.body.classList.remove('nav-open'); M.render(); });
   window.addEventListener('pagehide', flush);
   document.addEventListener('visibilitychange', () => {

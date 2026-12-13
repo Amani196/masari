@@ -9,6 +9,7 @@ function dayItems(d) {
   m.done.forEach(t => out.push(['مهمة', t.title]));
   m.lessons.forEach(l => out.push(['درس', l.title]));
   m.projectsDone.forEach(p => out.push(['مشروع مكتمل', p.name]));
+  m.challenges.forEach(c => out.push(['تحدي', c.title + (c.note ? ' — ' + c.note : '')]));
   m.posts.forEach(p => out.push(['محتوى', p.title]));
   m.applied.forEach(j => out.push(['تقديم', `${j.title} في ${j.company}`]));
   M.R.payments().filter(p => p.date === d).forEach(p => out.push(['دخل', `${U.num(p.amount)} ${S.settings.currency} من ${p.deal.title}`]));

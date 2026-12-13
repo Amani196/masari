@@ -1,6 +1,6 @@
 /* مساري — النواة: الأدوات والتخزين وعناصر الواجهة */
 'use strict';
-const M = window.M = { pages: {}, actions: {}, VERSION: '1.0.0' };
+const M = window.M = { pages: {}, actions: {}, VERSION: '1.1.0' };
 
 /* ---------- أدوات ---------- */
 const U = M.U = {
@@ -279,6 +279,17 @@ const UI = M.UI = {
     const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = filename;
     document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 30000);
     return true;
+  },
+  confetti() {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const box = document.createElement('div'); box.className = 'confetti'; box.setAttribute('aria-hidden', 'true');
+    const cols = ['--pink', '--sun', '--accent', '--leaf', '--peach'];
+    for (let i = 0; i < 26; i++) {
+      const s = document.createElement('i'), a = (Math.random() - .5) * Math.PI * 1.1, v = 140 + Math.random() * 220;
+      s.style.cssText = `background:var(${cols[i % 5]});--x:${Math.round(Math.sin(a) * v)}px;--y:${Math.round(-Math.cos(a) * v * .8)}px;--r:${Math.round(Math.random() * 540 - 270)}deg;animation-delay:${Math.round(Math.random() * 90)}ms`;
+      box.append(s);
+    }
+    document.body.append(box); setTimeout(() => box.remove(), 1400);
   },
   link: (url, label = 'فتح الرابط') => U.safeUrl(url) ? `<a class="link" href="${U.esc(U.safeUrl(url))}" target="_blank" rel="noopener noreferrer">${U.esc(label)} ↗</a>` : '',
   empty: (text, btn = '') => `<div class="empty"><p>${U.esc(text)}</p>${btn}</div>`,

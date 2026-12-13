@@ -3,7 +3,7 @@
 (() => {
 const A = M.actions;
 const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
-const TYPES = ['task', 'session', 'journal', 'lesson', 'brand', 'project', 'post', 'job', 'career', 'cv', 'client', 'deal', 'expense', 'review', 'designReview'];
+const TYPES = ['challenge', 'task', 'session', 'journal', 'lesson', 'brand', 'project', 'post', 'job', 'career', 'cv', 'client', 'deal', 'expense', 'review', 'designReview', 'chat'];
 
 const Backup = M.Backup = {
   toDataURL: (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(blob); }),

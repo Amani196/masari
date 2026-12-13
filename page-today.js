@@ -36,7 +36,8 @@ const T = M.Tasks = {
     const t = S.get(id); if (!t) return;
     const done = !t.done;
     await S.patch(id, { done, doneDate: done ? U.today() : '', isMain: done ? false : t.isMain });
-    if (done) { UI.toast(U.pick(C.celebrations, Date.now()), 'good'); if (M.Timer.state.taskId === id) M.Timer.setTask(''); }
+    if (t.challengeId) { const ch = S.get(t.challengeId); if (ch) await S.patch(ch.id, { status: done ? 'done' : 'accepted', doneDate: done ? U.today() : '' }); }
+    if (done) { UI.confetti(); UI.toast(U.pick(C.celebrations, Date.now()), 'good'); if (M.Timer.state.taskId === id) M.Timer.setTask(''); }
     M.render();
   },
   async move(id, date) {
@@ -44,7 +45,7 @@ const T = M.Tasks = {
     await T.save(t, { ...t, date, isMain: false });
   },
   todays() { const t = U.today(); return S.list('task', x => !x.done && x.date === t); },
-  sorted(list) { const w = { high: 0, med: 1, low: 2 }; return list.sort((a, b) => (b.isMain ? 1 : 0) - (a.isMain ? 1 : 0) || w[a.priority] - w[b.priority] || a.createdAt - b.createdAt); },
+  sorted(list) { return list.sort((a, b) => (b.isMain ? 1 : 0) - (a.isMain ? 1 : 0) || (a.order ?? a.createdAt) - (b.order ?? b.createdAt)); },
   main() {
     const today = T.sorted(T.todays());
     return S.list('task', t => t.isMain && !t.done)[0] || today[0] || null;
@@ -54,6 +55,7 @@ const T = M.Tasks = {
       <button class="tick" data-act="taskToggle" data-id="${t.id}" aria-label="${t.done ? 'إلغاء الإكمال' : 'إكمال'}: ${U.esc(t.title)}" aria-pressed="${!!t.done}">${t.done ? '✓' : ''}</button>
       <button class="task-main" data-act="taskEdit" data-id="${t.id}"><b>${U.esc(t.title)}</b>
         <span>${C.categories[t.category] || ''}${t.priority === 'high' ? ' · أولوية عالية' : ''}${opts.date && t.date ? ' · ' + U.fmt(t.date) : ''}</span></button>
+      ${opts.order && !t.done ? `<span class="reorder"><button class="icon-btn" data-act="taskMove" data-id="${t.id}" data-d="-1" aria-label="أعلى" ${opts.first ? 'disabled' : ''}>▲</button><button class="icon-btn" data-act="taskMove" data-id="${t.id}" data-d="1" aria-label="أسفل" ${opts.last ? 'disabled' : ''}>▼</button></span>` : ''}
       ${opts.reschedule ? `<span class="row tight"><button class="btn small ghost" data-act="taskToday" data-id="${t.id}">اليوم</button><button class="btn small ghost" data-act="taskTomorrow" data-id="${t.id}">غدًا</button><button class="btn small ghost" data-act="taskLater" data-id="${t.id}">موعد آخر</button></span>`
         : !t.done ? `<button class="btn small ghost" data-act="timerTask" data-id="${t.id}">ابدئي</button>` : ''}
     </li>`;
@@ -61,7 +63,29 @@ const T = M.Tasks = {
 };
 A.taskAdd = (el) => T.edit(null, { date: el?.dataset.date ?? U.today(), priority: 'med', category: el?.dataset.cat || 'learn' });
 A.taskEdit = (el) => T.edit(el.dataset.id);
-A.taskToggle = (el) => T.toggle(el.dataset.id);
+A.taskToggle = async (el) => {
+  const t = S.get(el.dataset.id);
+  if (t && !t.done) { el.closest('li, .hero')?.classList.add('completing'); await new Promise(r => setTimeout(r, 320)); }
+  return T.toggle(el.dataset.id);
+};
+A.taskMove = async (el) => {
+  const mainId = T.main()?.id, list = T.sorted(T.todays()).filter(t => t.id !== mainId);
+  const i = list.findIndex(t => t.id === el.dataset.id), j = i + +el.dataset.d;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  const a = list[i], b = list[j], oa = a.order ?? a.createdAt, ob = b.order ?? b.createdAt;
+  await S.patch(a.id, { order: ob === oa ? ob + (el.dataset.d > 0 ? 1 : -1) : ob }); await S.patch(b.id, { order: oa });
+  M.render();
+};
+M.after = M.after || {};
+M.after.today = () => {
+  const f = document.getElementById('quick-add'); if (!f) return;
+  f.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = f.q.value.trim(); if (!title) return f.q.focus();
+    await T.save(null, { title, date: U.today(), priority: 'med', category: f.cat.value, order: Date.now() });
+    M.state.qcat = f.cat.value; M.render(); document.getElementById('qa')?.focus();
+  });
+};
 A.taskToday = async (el) => { await T.move(el.dataset.id, U.today()); M.render(); };
 A.taskTomorrow = async (el) => { await T.move(el.dataset.id, U.addDays(U.today(), 1)); M.render(); UI.toast('نُقلت إلى الغد'); };
 A.taskLater = (el) => {
@@ -228,6 +252,63 @@ M.changes = M.changes || {};
 M.changes.timerSelect = (el) => { Timer.setTask(el.value); M.render(); };
 M.changes.timerKind = (el) => { Timer.state.kind = el.value; Timer.persist(); };
 
+/* ---------- تحدي اليوم ---------- */
+const Ch = M.Challenge = {
+  id: (d = U.today()) => 'challenge-' + d,
+  get: (d = U.today()) => S.get(Ch.id(d)) || { id: Ch.id(d), date: d, swaps: 0, status: 'open' },
+  of(c) { if (c.title) return { kind: c.kind, title: c.title, desc: c.desc, min: c.min }; const N = C.challenges.length, i = (((U.daySeed(c.date) + (c.swaps || 0)) * 17) % N + N) % N, x = C.challenges[i]; return { kind: x[0], title: x[1], desc: x[2], min: x[3] }; },
+  streak() {
+    let d = U.today(), n = 0;
+    if (S.get(Ch.id(d))?.status !== 'done') d = U.addDays(d, -1);
+    while (S.get(Ch.id(d))?.status === 'done') { n++; d = U.addDays(d, -1); }
+    return n;
+  },
+  card() {
+    const c = Ch.get(), x = Ch.of(c), n = Ch.streak(), total = S.list('challenge', k => k.status === 'done').length;
+    const meta = `<p class="muted">حوالي ${x.min} دقيقة${n ? ` · سلسلة ${n} ${n === 1 ? 'يوم' : 'أيام'}` : ''}${total ? ` · أنجزتِ ${total} تحديًا` : ''}</p>`;
+    let body;
+    if (c.status === 'done') body = `<p class="win">أنجزتِ تحدي اليوم. عودي غدًا لتحدٍ جديد.</p>${c.note ? `<p class="pre">${U.esc(c.note)}</p>` : ''}${M.Files.gallery(c.files)}`;
+    else if (c.status === 'accepted') body = `${meta}<div class="row"><button class="btn" data-act="chDone">أنجزته</button><button class="btn ghost" data-act="timerTask" data-id="${U.esc(c.taskId || '')}" ${c.taskId ? '' : 'hidden'}>ابدئي جلسة</button></div>`;
+    else body = `${meta}<div class="row"><button class="btn" data-act="chAccept">أقبل التحدي</button>${(c.swaps || 0) < 2 ? '<button class="btn ghost" data-act="chSwap">تحدٍ آخر</button>' : ''}</div>`;
+    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2><p>${U.esc(x.desc)}</p>${body}</section>`;
+  },
+};
+A.chSwap = async () => { const c = Ch.get(); await S.save('challenge', { ...c, swaps: (c.swaps || 0) + 1 }); M.render(); };
+A.chAccept = async () => {
+  const c = Ch.get(), x = Ch.of(c);
+  const t = await T.save(null, { title: 'تحدي: ' + x.title, notes: x.desc, date: U.today(), priority: 'high', category: x.kind === 'career' ? 'jobs' : x.kind === 'marketing' ? 'marketing' : x.kind === 'study' ? 'learn' : 'design', isMain: true });
+  await S.patch(t.id, { challengeId: c.id });
+  await S.save('challenge', { ...c, ...x, status: 'accepted', taskId: t.id });
+  UI.toast('بدأ التحدي. صار مهمتك الأساسية اليوم.', 'good'); M.render();
+};
+A.chDone = () => {
+  const c = Ch.get();
+  UI.form({ title: 'أنجزتِ التحدي', submit: 'سجلي الإنجاز', fields: [{ k: 'note', label: 'ماذا صنعتِ؟ (اختياري)', type: 'textarea', rows: 3, wide: true }, { k: 'files', label: 'صورة العمل (اختياري)', type: 'files' }], values: c,
+    onSave: async (v) => {
+      await S.save('challenge', { ...c, ...v, status: 'done', doneDate: U.today() });
+      if (c.taskId && S.get(c.taskId) && !S.get(c.taskId).done) await S.patch(c.taskId, { done: true, doneDate: U.today(), isMain: false });
+      UI.confetti(); UI.toast('تحدٍ مكتمل. هذا ما يبني المهارة فعلًا.', 'good');
+    } });
+};
+
+/* ---------- مشهد الصباح ---------- */
+const scene = (h) => {
+  const night = h >= 18 || h < 5, high = h >= 11 && h < 17;
+  const sky = night
+    ? '<circle cx="168" cy="40" r="17" style="fill:var(--sun)"/><circle cx="176" cy="35" r="15" style="fill:var(--scene-bg)"/><g style="fill:var(--sun)"><circle cx="120" cy="28" r="2"/><circle cx="140" cy="58" r="1.600"/><circle cx="196" cy="68" r="2"/></g>'
+    : `<g class="rays" style="transform-origin:${high ? '170px 30px' : '170px 62px'}"><g stroke="var(--sun)" stroke-width="4" stroke-linecap="round">${[0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line x1="170" y1="${high ? 30 : 62}" x2="170" y2="${high ? 8 : 40}" transform="rotate(${a} 170 ${high ? 30 : 62})"/>`).join('')}</g></g><circle cx="170" cy="${high ? 30 : 62}" r="16" style="fill:var(--sun)"/>`;
+  return `<svg class="scene-art" viewBox="0 0 240 150" aria-hidden="true" focusable="false">
+    ${sky}
+    <g style="fill:var(--card)" opacity=".9"><ellipse cx="62" cy="34" rx="22" ry="9"/><ellipse cx="80" cy="28" rx="16" ry="9"/></g>
+    <rect x="8" y="122" width="224" height="8" rx="4" style="fill:var(--scene-desk)"/>
+    <g class="steam" fill="none" stroke="var(--muted)" stroke-width="2.500" stroke-linecap="round" opacity=".6"><path d="M96 86c-6-8 6-12 0-20"/><path d="M110 88c-6-8 6-12 0-20"/></g>
+    <path d="M82 92h46v14a20 20 0 01-20 20h-6a20 20 0 01-20-20z" style="fill:var(--accent)"/><path d="M128 98h6a8 8 0 010 16h-8" fill="none" stroke="var(--accent)" stroke-width="5"/>
+    <rect x="86" y="96" width="38" height="6" rx="3" style="fill:var(--pink)"/>
+    <g transform="rotate(-18 190 118)"><rect x="168" y="112" width="52" height="9" rx="2" style="fill:var(--sun)"/><path d="M168 112l-12 4.500 12 4.500z" style="fill:var(--peach)"/><rect x="214" y="112" width="8" height="9" rx="2" style="fill:var(--pink)"/></g>
+    <g><path d="M30 122c-2-14 2-24 12-30-4 10-4 20-2 30z" style="fill:var(--leaf)"/><path d="M46 122c4-12 12-18 22-18-6 6-10 12-12 18z" style="fill:var(--leaf)"/><rect x="26" y="116" width="26" height="8" rx="3" style="fill:var(--pink)"/></g>
+  </svg>`;
+};
+
 /* ---------- الصفحة ---------- */
 M.pages.today = () => {
   const today = U.today(), now = new Date(), hour = now.getHours(), s = S.settings;
@@ -272,9 +353,10 @@ M.pages.today = () => {
     </section>`;
 
   const name = s.name ? ' يا ' + U.esc(s.name) : '';
-  const head = `<div class="greet"><p>${U.fmt(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
-      <h1>${hour < 12 ? 'صباح الخير' : 'مساء الخير'}${name}</h1>
-      <button class="motto" data-act="nextMsg" title="رسالة أخرى">${U.esc(msg)}</button></div>`;
+  const hello = hour < 5 ? 'ليلة هادئة' : hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : hour < 21 ? 'مساء الخير' : 'مساء هادئ';
+  const head = `<section class="scene"><div class="greet"><p>${U.fmt(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
+      <h1>${hello}${name}</h1>
+      <button class="motto" data-act="nextMsg" title="رسالة أخرى">${U.esc(msg)}</button></div>${scene(hour)}</section>`;
   const calmBtn = `<button class="btn ghost calm-btn" data-act="distracted">${calm ? 'عرض كل اللوحة' : 'أنا مشتتة، أعطيني خطوة واحدة'}</button>`;
 
   if (calm) return `${head}${calmBtn}<div class="calm">${hero}${Timer.card()}</div>`;
@@ -283,9 +365,11 @@ M.pages.today = () => {
   <div class="cols">
     <div class="col">
       ${hero}
+      ${Ch.card()}
       <section class="card">
         <header><h2>بقية مهام اليوم</h2><button class="btn small" data-act="taskAdd">+ مهمة</button></header>
-        ${shown.length ? `<ul class="tasks">${shown.map(t => T.row(t)).join('')}</ul>` : UI.empty(main ? 'لا مهام أخرى. هذا جيد للتركيز.' : 'أضيفي أول مهمة لليوم.')}
+        <form id="quick-add" class="quick"><label class="sr" for="qa">مهمة جديدة لليوم</label><input id="qa" name="q" placeholder="اكتبي مهمة ثم اضغطي إضافة" autocomplete="off" enterkeyhint="done"><select name="cat" aria-label="المجال">${UI.options(C.categories, M.state.qcat || 'learn')}</select><button class="btn" type="submit">أضيفي</button></form>
+        ${shown.length ? `<ul class="tasks">${shown.map((t, i) => T.row(t, { order: true, first: i === 0, last: i === shown.length - 1 })).join('')}</ul>` : UI.empty(main ? 'لا مهام أخرى. هذا جيد للتركيز.' : 'أضيفي أول مهمة لليوم.')}
         ${others.length > shown.length ? `<button class="link" data-act="showAll">عرض ${others.length - shown.length} إضافية</button>` : ''}
         <div class="row tight">${others.length ? '<button class="link" data-act="lighten">قللي مهام اليوم</button>' : ''}<button class="link" data-act="allTasks">كل المهام والمواعيد القادمة</button></div>
       </section>
@@ -321,8 +405,8 @@ M.pages.today = () => {
 A.nextMsg = () => { M.state.msg = (M.state.msg || 0) + 1; M.render(); };
 A.showAll = () => { M.state.allTasks = true; M.render(); };
 A.overdueToggle = (el) => { M.state.overdueOpen = !el.parentElement.open; };
-A.goDaily = () => { M.state.adv = 'daily'; M.go('advisor'); };
-A.goWeekly = () => { M.state.adv = 'weekly'; M.go('advisor'); };
+A.goDaily = () => { M.state.adv = 'chat'; M.state.startFlow = 'daily'; M.go('advisor'); };
+A.goWeekly = () => { M.state.adv = 'chat'; M.state.startFlow = 'weekly'; M.go('advisor'); };
 A.allTasks = () => {
   const open = T.sorted(S.list('task', t => !t.done)).sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
   UI.modal('كل المهام المفتوحة', `<div class="row"><button class="btn small" data-act="taskAdd">+ مهمة</button></div>${open.length ? `<ul class="tasks">${open.map(t => T.row(t, { date: true })).join('')}</ul>` : UI.empty('لا توجد مهام مفتوحة.')}`);

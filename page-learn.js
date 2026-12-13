@@ -21,6 +21,7 @@ async function saveLesson(old, v) {
   const done = v.status === 'done';
   const changed = !old || ['status', 'mastery', 'notes'].some(k => old[k] !== v[k]);
   await S.save('lesson', { ...old, ...v, doneDate: done ? (old?.doneDate || U.today()) : '', activity: old && changed ? log(old) : old?.activity || [] });
+  if (done && old?.status !== 'done') UI.confetti();
   if (done && old?.status !== 'done') UI.toast('أكملتِ درسًا. طبقي تمرينه إن لم تفعلي.', 'good');
 }
 function editLesson(id, preset) {
@@ -56,7 +57,7 @@ M.pages.learn = () => {
   const next = all.find(l => l.status === 'doing') || all.find(l => l.status !== 'done');
   return `${UI.head('مسارات التعلم', 'درس، ثم تمرين، ثم انتقال. لا حاجة للاستعجال.', '<button class="btn" data-act="lessonAdd">+ درس</button>')}
     <div class="tracks">${cards}</div>
-    ${track === 'affinity' ? '<p class="note">تطبيق Affinity متاح مجانًا على iPad منذ أواخر 2026. بعض الدروس الرسمية مصورة على نسخة الكمبيوتر، وقد تختلف أماكن الأدوات.</p>' : ''}
+    <p class="note">شرح الدروس والتمارين هنا بالعربية. روابط المصادر المجانية أغلبها بالإنجليزية، ويمكنك ترجمة صفحتها من Safari.</p>${track === 'affinity' ? '<p class="note">تطبيق أفينيتي (Affinity) متاح مجانًا على iPad منذ أواخر 2026. المصادر الرسمية بالإنجليزية، وتستطيعين إضافة رابط شرح عربي لأي درس من «تعديل». بعض الدروس مصورة على نسخة الكمبيوتر، وقد تختلف أماكن الأدوات.</p>' : ''}
     ${next ? `<div class="banner soft"><span>خطوتك التالية: <b>${U.esc(next.title)}</b></span><button class="btn small ghost" data-act="lessonTask" data-id="${next.id}">أضيفي تمرينها لليوم</button></div>` : ''}
     ${UI.tabs('level', C.levels, level)}
     <div class="list">${list.length ? list.map(l => `<article class="card lesson">
@@ -67,7 +68,7 @@ M.pages.learn = () => {
       ${l.notes ? `<p class="muted"><b>ملاحظاتي:</b> ${U.esc(l.notes)}</p>` : ''}
       <div class="mastery"><span>الإتقان ${+l.mastery}%</span>${UI.bar(l.mastery)}</div>
       <div class="row">
-        ${UI.link(l.url, 'المصدر المجاني') || `<button class="link" data-act="lessonEdit" data-id="${l.id}">+ أضيفي رابطًا</button>`}
+        ${UI.link(l.url, 'المصدر الرسمي المجاني (بالإنجليزية)') || `<button class="link" data-act="lessonEdit" data-id="${l.id}">+ أضيفي رابطًا</button>`}
         <span class="grow"></span>
         ${l.status === 'todo' ? `<button class="btn small ghost" data-act="lessonStart" data-id="${l.id}">بدأت</button>` : ''}
         ${l.status !== 'done' ? `<button class="btn small" data-act="lessonDone" data-id="${l.id}">أكملته</button>` : ''}

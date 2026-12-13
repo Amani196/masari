@@ -22,6 +22,7 @@ R.metrics = (a, b) => {
   const projects = S.list('project');
   const advanced = [...projects, ...S.list('brand')].filter(p => (p.activity || []).some(inR));
   const projectsDone = [...projects.filter(p => p.status === 'done' && inR(p.doneDate)), ...S.list('brand', x => inR(x.doneDate))];
+  const challenges = S.list('challenge', c => c.status === 'done' && inR(c.doneDate));
   const posts = S.list('post', p => p.stage === 'published' && inR(p.date));
   const applied = S.list('job', j => inR(j.appliedDate));
   const jobMoves = S.list('job').flatMap(j => (j.history || []).filter(h => inR(h.date)).map(h => ({ ...h, job: j })));
@@ -31,7 +32,7 @@ R.metrics = (a, b) => {
   const journals = S.list('journal', j => inR(j.date));
 
   const active = new Set([...done.map(t => t.doneDate), ...sessions.map(s => s.date), ...lessons.map(l => l.doneDate),
-    ...journals.filter(j => j.learned || j.applied).map(j => j.date)]);
+    ...journals.filter(j => j.learned || j.applied).map(j => j.date), ...challenges.map(c => c.doneDate)]);
   const end = b < U.today() ? b : U.today();
   const first = S.meta.firstDay || U.today();
   let workdays = 0, activeWork = 0;
@@ -43,10 +44,10 @@ R.metrics = (a, b) => {
     a, b, done, missed, sessions, learnMin: min('learn'), practiceMin: min('practice'), workMin: min('work'),
     totalMin: U.sum(sessions, s => s.minutes), focusCount: sessions.filter(s => s.source === 'timer').length,
     lessons, touched, advanced, projectsDone, posts, applied, jobMoves, received, expenses, net: received - expenses,
-    skills, journals, activeDays: active.size, workdays, activeWork,
+    skills, journals, challenges, activeDays: active.size, workdays, activeWork,
     commitment: workdays ? U.pct(activeWork, workdays) : null,
     rating: ratings.length ? (U.sum(ratings, x => x) / ratings.length).toFixed(1) : null,
-    achievements: done.length + lessons.length + projectsDone.length + posts.length + applied.length,
+    achievements: done.length + lessons.length + projectsDone.length + posts.length + applied.length + challenges.length,
   };
 };
 
@@ -75,6 +76,22 @@ R.insights = (m) => {
   if (top) { bad.push(`أكثر عائق تكرر: ${top[0]} (${top[1]}).`); next.unshift(M.C.reasonAdvice[top[0]]); }
   if (!next.length) next.push('حافظي على الإيقاع نفسه وارفعي صعوبة تمرين واحد.');
   return { good, bad, next: next.slice(0, 4) };
+};
+
+/* أيام العمل المتتالية التي سُجل فيها شيء فعلي */
+R.activeSet = () => {
+  const s = new Set();
+  S.list('task', t => t.done && t.doneDate).forEach(t => s.add(t.doneDate));
+  S.list('session').forEach(x => s.add(x.date));
+  S.list('lesson', l => l.status === 'done' && l.doneDate).forEach(l => s.add(l.doneDate));
+  S.list('journal', j => j.learned || j.applied).forEach(j => s.add(j.date));
+  return s;
+};
+R.streak = () => {
+  const s = R.activeSet(); let d = U.today(), n = 0;
+  if (!s.has(d)) d = U.addDays(d, -1);
+  while (s.has(d)) { n++; d = U.addDays(d, -1); }
+  return n;
 };
 
 /* كشف التعثر المتكرر لاقتراح خطة أخف */
@@ -116,6 +133,9 @@ ${li(m.lessons, l => `${l.title} — إتقان ${l.mastery}%`)}
 
 ## المشاريع المتقدمة
 ${li(m.advanced, p => p.name + (p.status ? ` (${M.C.projectStatus[p.status]})` : ''))}
+
+## التحديات اليومية المنجزة (${m.challenges.length})
+${li(m.challenges, c => c.title)}
 
 ## المحتوى المنشور
 ${li(m.posts, p => `${p.platform === 'tiktok' ? 'TikTok' : 'X'}: ${p.title}${p.views ? ` — مشاهدات ${p.views}` : ''}`)}

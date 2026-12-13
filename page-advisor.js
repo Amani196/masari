@@ -22,106 +22,176 @@ const reportBox = (id, text) => `<label for="${id}">النص الجاهز (يم�
   <div class="row"><button class="btn" data-act="copyText" data-target="${id}">نسخ</button><button class="btn ghost" data-act="shareText" data-target="${id}">مشاركة</button><a class="link" href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">فتح Claude ↗</a></div>
   <p class="muted">لا يُرسل شيء تلقائيًا. أنتِ من تنسخين النص وتلصقينه.</p>`;
 
-/* ---------- المتابعة اليومية ---------- */
-function daily() {
-  const t = U.today(), m = M.R.metrics(t, t), j = M.Journal.get(), saved = S.get('review-daily-' + t);
-  const open = M.Tasks.sorted(S.list('task', x => !x.done && x.date && x.date <= t));
-  return `<section class="card chat">
-      <p class="bubble">«أرسلي لي ما أنجزتِ اليوم.»</p>
-      <p>من سجلك: ${m.done.length} مهام مكتملة، ${U.mins(m.totalMin)} وقت مسجل، ${m.lessons.length} دروس.</p>
-      ${m.done.length ? `<ul>${m.done.map(x => `<li>${U.esc(x.title)}</li>`).join('')}</ul>` : ''}
-      <form id="daily-form" class="grid-form one">
-        <div class="field"><label for="d-actual">ما الذي أنجزتِه فعلًا ولم يُسجل كمهمة؟</label><textarea id="d-actual" name="actual" rows="2">${U.esc(j.actual)}</textarea></div>
-        <p class="bubble">«ما الشيء الذي تعلمتِه اليوم؟»</p>
-        <div class="field"><label for="d-learned">تعلمت</label><textarea id="d-learned" name="learned" rows="2">${U.esc(j.learned)}</textarea></div>
-        <p class="bubble">«أرسلي لي العمل الذي نفذتِه اليوم حتى نراجعه.»</p>
-        <div class="field"><label for="d-applied">طبقت (وصف العمل)</label><textarea id="d-applied" name="applied" rows="2">${U.esc(j.applied)}</textarea></div>
-        <button type="button" class="btn ghost small start" data-act="advTab" data-val="design">أرفقي العمل وراجعيه</button>
-        ${open.length ? `<p class="bubble">«ما الذي منعك من إكمال المهمة؟»</p>
-        <p class="muted">بقي: ${open.slice(0, 5).map(x => U.esc(x.title)).join('، ')}</p>
-        <div class="checks">${C.reasons.map(r => `<label class="check"><input type="checkbox" name="reason" value="${r}" ${(j.reasons || []).includes(r) ? 'checked' : ''}><span>${r}</span></label>`).join('')}</div>` : ''}
-        <div class="field"><label for="d-improve">ما الذي يحتاج إلى تحسين؟</label><textarea id="d-improve" name="improve" rows="2">${U.esc(j.improve)}</textarea></div>
-        <button class="btn start" type="submit">قيّمي يومي</button>
-      </form></section>
-    ${saved ? `<section class="card result" id="daily-result"><h2>تقييم اليوم</h2><p><b>${U.esc(saved.verdict)}</b></p>
-      ${saved.points.map(p => `<p>${U.esc(p)}</p>`).join('')}
-      <div class="step"><span>خطوة واحدة للغد</span><b>${U.esc(saved.next)}</b></div>
-      <div class="row"><button class="btn" data-act="addNext">أضيفيها لمهام الغد</button></div></section>` : ''}`;
-}
-async function evaluateDay(f) {
-  const t = U.today();
-  const reasons = [...f.querySelectorAll('[name=reason]:checked')].map(x => x.value);
-  const v = { actual: f.actual.value.trim(), learned: f.learned.value.trim(), applied: f.applied.value.trim(), improve: f.improve.value.trim() };
+/* ---------- المحادثة ---------- */
+const ATT = 'أرفقت عملًا للمراجعة';
+const ACTS = ['addNext', 'addWeekTasks', 'fiveMinutes', 'lighten', 'advTab', 'openDesign', 'copyMsg', 'timerTask', 'pickMain'];
+const Chat = M.Chat = {
+  id: () => 'chat-' + U.today(),
+  get() { return S.get(Chat.id()) || { id: Chat.id(), date: U.today(), messages: [], flow: '', step: 0, answers: {} }; },
+  put: (c) => S.save('chat', c),
+  async say(msgs) {
+    for (const m of [].concat(msgs)) {
+      M.state.typing = true; M.state.toBottom = true; M.render();
+      await new Promise(r => setTimeout(r, M.state.noDelay ? 0 : Math.min(900, 350 + (m.text || '').length * 6)));
+      const c = Chat.get(); c.messages.push({ from: 'bot', ts: Date.now() + Math.random(), ...m }); await Chat.put(c);
+      M.state.typing = false; M.state.toBottom = true; M.render();
+    }
+  },
+};
+const openToday = () => S.list('task', x => !x.done && x.date && x.date <= U.today());
+const ask = (st) => typeof st.ask === 'function' ? st.ask() : st.ask;
+
+async function finishDaily(ans) {
+  const t = U.today(), j = M.Journal.get();
+  const reasons = [...new Set([...(j.reasons || []), ...(ans.reasons || [])])];
+  const v = { actual: ans.actual || '', learned: ans.learned || j.learned || '', applied: ans.applied && ans.applied !== ATT ? ans.applied : (j.applied || ans.applied || ''), improve: ans.improve || '' };
   await M.Journal.save({ ...v, reasons });
   const m = M.R.metrics(t, t);
   const evidence = (m.done.length > 0) + (m.totalMin >= 25) + !!(v.applied || m.practiceMin) + !!(v.learned || m.lessons.length);
   const verdict = evidence >= 3 ? 'يوم منتج: لديك إنجاز فعلي واضح.'
     : evidence === 2 ? 'يوم جيد جزئيًا: تقدمتِ، وهناك حلقة ناقصة.'
     : evidence === 1 ? 'بداية صغيرة. تُحسب، لكنها لا تكفي وحدها إن تكررت.'
-    : v.actual ? 'سجلتِ عملًا خارج المهام. وثّقيه كمهمة أو وقت حتى يُحتسب.' : 'لم يُسجل إنجاز اليوم. هذا وارد، والمهم أن يكون الغد أخف وأوضح.';
+    : v.actual ? 'ذكرتِ عملًا خارج المهام. سجليه كمهمة أو وقت حتى يُحتسب.' : 'لم يُسجل إنجاز اليوم. هذا وارد، والمهم أن يكون الغد أخف وأوضح.';
   const points = [`الإنجاز الفعلي المسجل: ${m.done.length} مهام، ${U.mins(m.totalMin)}، ${m.lessons.length} دروس.`];
   if (v.learned) points.push('ما تعلمتِه: ' + v.learned);
   if (!v.applied && !m.practiceMin && (v.learned || m.learnMin)) points.push('للتحسين: تعلمتِ دون تطبيق. التطبيق هو ما يثبت المهارة.');
   else if (!m.totalMin) points.push('للتحسين: لم يُسجل وقت. استخدمي المؤقت ولو لخمس دقائق.');
   else if (v.improve) points.push('للتحسين: ' + v.improve);
-  reasons.forEach(r => points.push(`${r}: ${C.reasonAdvice[r]}`));
-  const open = M.Tasks.sorted(S.list('task', x => !x.done));
-  const target = open[0];
-  const next = reasons.includes('المهمة كبيرة أو غير واضحة') && target ? `عشر دقائق: اكتبي أول إجراء في «${target.title}» ونفذيه`
-    : reasons.includes('تعب أو ضغط') ? 'خمس دقائق فقط على أسهل خطوة'
+  (ans.reasons || []).forEach(r => points.push(`${r}: ${C.reasonAdvice[r] || ''}`));
+  const target = M.Tasks.sorted(S.list('task', x => !x.done))[0], rs = ans.reasons || [];
+  const next = rs.includes('المهمة كبيرة أو غير واضحة') && target ? `عشر دقائق: اكتبي أول إجراء في «${target.title}» ونفذيه`
+    : rs.includes('تعب أو ضغط') ? 'خمس دقائق فقط على أسهل خطوة'
     : !v.applied && v.learned ? 'طبقي ما تعلمتِه اليوم في تمرين مدته 25 دقيقة'
     : target ? `25 دقيقة على «${target.title}»` : 'اختاري درسًا واحدًا ونفذي تمرينه';
   await S.save('review', { id: 'review-daily-' + t, kind: 'daily', date: t, verdict, points, next });
-  M.render();
-  document.getElementById('daily-result')?.scrollIntoView({ block: 'start' });
+  await Chat.say({ text: 'شكرًا لصراحتك. هذا تقييمي ليومك:', report: { title: 'تقييم اليوم', lead: verdict, blocks: [{ h: 'ما رصدته', lines: points }], step: { label: 'خطوة واحدة للغد', text: next } }, actions: [{ label: 'أضيفيها لمهام الغد', act: 'addNext' }] });
 }
+async function finishWeekly(ans) {
+  const [a, b] = M.R.week(), id = 'review-weekly-' + a, old = S.get(id) || {};
+  await S.save('review', { ...old, id, kind: 'weekly', date: U.today(), week: a, works: ans.works || '', improve: ans.improve || '', priorities: ans.priorities || '', tasksAdded: old.tasksAdded || false });
+  const m = M.R.metrics(a, b), i = M.R.insights(m);
+  const extra = `\n\n## إجاباتي\nالأعمال والإنجازات: ${ans.works || '-'}\nما يحتاج إلى تحسين: ${ans.improve || '-'}\nأولويات الأسبوع القادم:\n${ans.priorities || '-'}`;
+  const rep = { title: 'تقرير هذا الأسبوع', lead: `${m.done.length} مهام مكتملة و${m.missed.length} غير مكتملة`, blocks: [
+    { h: 'الوقت', lines: [`التعلم: ${U.mins(m.learnMin)}`, `التطبيق: ${U.mins(m.practiceMin)}`, `العمل: ${U.mins(m.workMin)}`] },
+    { h: 'التقدم', lines: [`مشاريع تقدمت: ${m.advanced.length}`, `محتوى منشور: ${m.posts.length}`, `تقديمات وظيفية: ${m.applied.length}`, `دخل مستلم: ${U.num(m.received)} ${S.settings.currency}`] },
+    { h: 'المهارات التي تطورت', lines: m.skills.length ? m.skills : ['لم تُسجل مهارة جديدة'] },
+    { h: 'نقاط القوة', lines: i.good.length ? i.good : ['تحتاج إلى بيانات أكثر'] }, { h: 'التحديات', lines: i.bad.length ? i.bad : ['لا شيء بارز'] },
+    { h: 'توصيات الأسبوع القادم', lines: i.next }], copy: wrap('راجع أسبوعي وحدد أهم ضعف وأولويات الأسبوع القادم.', goals() + M.R.text(m, 'تقريري الأسبوعي') + extra) };
+  const actions = [];
+  if (ans.priorities && !old.tasksAdded) actions.push({ label: 'أضيفي أولوياتي كمهام', act: 'addWeekTasks', id });
+  actions.push({ label: 'انسخي التقرير لـ Claude', act: 'copyMsg', ghost: true });
+  await Chat.say({ text: 'شكرًا. هذا تقرير أسبوعك، وأنا صريحة فيه:', report: rep, actions });
+}
+const FLOWS = {
+  daily: { steps: [
+    { k: 'actual', ask: () => { const m = M.R.metrics(U.today(), U.today()); return `أرسلي لي ما أنجزتِ اليوم.\nالمسجل عندي: ${m.done.length} مهام مكتملة، ${U.mins(m.totalMin)} وقت، ${m.lessons.length} دروس.`; }, chips: ['لم أنجز شيئًا اليوم'] },
+    { k: 'learned', ask: 'ما الشيء الذي تعلمتِه اليوم؟', chips: ['تخطّي'] },
+    { k: 'applied', ask: 'أرسلي لي العمل الذي نفذتِه اليوم حتى نراجعه. صفيه بكلماتك، أو اضغطي «أرفقي» لإرفاق صورته.', chips: ['تخطّي'] },
+    { k: 'reasons', ask: 'ما الذي منعك من إكمال المهمة؟ اختاري ما ينطبق ثم اضغطي «تم».', multi: C.reasons, when: () => openToday().length > 0 },
+    { k: 'improve', ask: 'ما الذي تودين تحسينه؟', chips: ['تخطّي'] }], finish: finishDaily },
+  weekly: { steps: [
+    { k: 'works', ask: 'أرسلي لي الأعمال والإنجازات التي حققتِها هذا الأسبوع حتى نراجع تقدمك.', chips: ['لم أنجز شيئًا هذا الأسبوع'] },
+    { k: 'improve', ask: 'ما الذي يحتاج إلى تحسين؟', chips: ['تخطّي'] },
+    { k: 'priorities', ask: 'ما أولوياتك للأسبوع القادم؟ اكتبي حتى ثلاث، كل واحدة في سطر.', chips: ['تخطّي'] }], finish: finishWeekly },
+};
+async function startFlow(name) {
+  const c = Chat.get(), fl = FLOWS[name];
+  c.flow = name; c.step = 0; c.answers = {};
+  while (fl.steps[c.step].when && !fl.steps[c.step].when()) c.step++;
+  await Chat.put(c); M.state.multi = [];
+  await Chat.say([{ text: name === 'daily' ? 'لنراجع يومك سريعًا. بضعة أسئلة، وأجيبي بصدق فهذا ما يفيدك.' : 'حان وقت مراجعة الأسبوع. بضعة أسئلة ثم أجهز لك تقريرًا.' }, { text: ask(fl.steps[c.step]) }]);
+}
+async function next(c) {
+  const fl = FLOWS[c.flow]; c.step++; M.state.multi = [];
+  while (fl.steps[c.step] && fl.steps[c.step].when && !fl.steps[c.step].when()) c.step++;
+  if (c.step >= fl.steps.length) { const ans = c.answers; c.flow = ''; c.step = 0; c.answers = {}; await Chat.put(c); await fl.finish(ans); }
+  else { await Chat.put(c); await Chat.say({ text: ask(fl.steps[c.step]) }); }
+}
+async function reply(t) {
+  const main = M.Tasks.main();
+  if (/مشتت|تشتت|ضايع|ما أقدر أركز/.test(t)) return Chat.say({ text: 'لا بأس، التشتت يحدث للجميع. سنقلل الخيارات الآن.' + (main ? `\nخطوة واحدة فقط: «${main.title}». ابدئي بخمس دقائق ثم قرري.` : '\nابدئي بخمس دقائق على أي شيء صغير.'), actions: [{ label: 'ابدئي بخمس دقائق', act: 'fiveMinutes', id: main?.id || '' }, { label: 'خففي مهام اليوم', act: 'lighten', ghost: true }] });
+  if (/تعب|مرهق|مضغوط|ضغط|زهق/.test(t)) return Chat.say({ text: 'التعب معلومة وليس فشلًا. اليوم يكفي مهمة واحدة صغيرة، والباقي يتأجل دون عتاب.', actions: [{ label: 'خففي مهام اليوم', act: 'lighten' }, { label: 'ابدئي بخمس دقائق', act: 'fiveMinutes', id: main?.id || '', ghost: true }] });
+  if (/مركز|جاهز/.test(t)) return Chat.say({ text: main ? `ممتاز. استغلي هذا بجلسة تركيز على «${main.title}».` : 'ممتاز. حددي مهمة أساسية واحدة أولًا.', actions: main ? [{ label: 'ابدئي الجلسة', act: 'timerTask', id: main.id }] : [{ label: 'حددي مهمة', act: 'pickMain' }] });
+  if (/خطوة|ماذا أفعل|وش أسوي|ابدأ|التالية/.test(t)) { const i = M.R.insights(M.R.metrics(U.addDays(U.today(), -27), U.today())); return Chat.say({ text: `خطوتك التالية: ${i.next[0]}` + (main ? `\nومهمتك الأساسية الآن: «${main.title}».` : ''), actions: [{ label: 'ابدئي بخمس دقائق', act: 'fiveMinutes', id: main?.id || '' }] }); }
+  if (/تشخيص|تحليل|نقاط/.test(t)) return Chat.say({ text: 'هذا تشخيص آخر 28 يومًا من بياناتك:', analysis: true });
+  if (/أسبوع|اسبوع/.test(t)) return startFlow('weekly');
+  if (/تصميم|عمل|مراجع/.test(t) && !/قيم/.test(t)) return Chat.say({ text: 'سأفتح لك صفحة المراجعة بالمعايير العشرة.', actions: [{ label: 'افتحي مراجعة التصميم', act: 'openDesign' }] });
+  if (/يوم|قيم/.test(t)) return startFlow('daily');
+  if (/تقرير|claude|كلود/i.test(t)) return Chat.say({ text: 'أجهز لك تقريرًا منظمًا تنسخينه إلى Claude لمراجعة أعمق. أنتِ من ترسلينه.', actions: [{ label: 'افتحي صفحة التقرير', act: 'advTab', val: 'claude' }] });
+  return Chat.say({ text: 'أفهم الآن أوامر محددة فقط لأنني لا أستخدم ذكاءً اصطناعيًا. اختاري من الأزرار أسفل الشاشة، أو اكتبي: خطوتي التالية، مشتتة، متعبة، تقييم يومي، مراجعة أسبوعية، تشخيص.' });
+}
+async function send(text, files) {
+  text = (text || '').trim();
+  if ((!text && !files) || M.state.typing) return;
+  M.state.draft = '';
+  const c = Chat.get(); c.messages.push({ from: 'me', ts: Date.now(), text, files });
+  const fl = FLOWS[c.flow];
+  if (!fl) { await Chat.put(c); M.state.toBottom = true; M.render(); return reply(text); }
+  const st = fl.steps[c.step];
+  if (st.multi) c.answers[st.k] = [...(M.state.multi || []), text];
+  else c.answers[st.k] = /^(تخطّي|لا شيء)$/.test(text) || /^لم أنجز/.test(text) ? '' : text;
+  await Chat.put(c); M.state.toBottom = true; M.render();
+  await next(Chat.get());
+}
+A.qr = (el) => send(el.dataset.t);
+A.multiToggle = (el) => { const m = new Set(M.state.multi || []); m.has(el.dataset.t) ? m.delete(el.dataset.t) : m.add(el.dataset.t); M.state.multi = [...m]; M.render(); };
+A.multiDone = async () => {
+  const c = Chat.get(), st = FLOWS[c.flow]?.steps[c.step]; if (!st?.multi || M.state.typing) return;
+  const sel = M.state.multi || []; c.messages.push({ from: 'me', ts: Date.now(), text: sel.length ? sel.join('، ') : 'لا شيء' }); c.answers[st.k] = sel;
+  await Chat.put(c); M.state.toBottom = true; M.render(); await next(Chat.get());
+};
+M.changes.chatFile = async (el) => {
+  const ids = []; for (const f of el.files) { const id = await M.Files.add(f); if (id) ids.push(id); } el.value = '';
+  if (!ids.length || M.state.typing) return;
+  M.state.dr = { title: '', context: '', files: ids.slice(), scores: {}, report: '' };
+  const c = Chat.get(); c.messages.push({ from: 'me', ts: Date.now(), text: ATT, files: ids });
+  const fl = FLOWS[c.flow], note = { text: 'استلمت العمل. أنا لا أرى التصميم بنفسي، لكن نقيّمه معًا بالمعايير العشرة، ثم أجهز لك طلب مراجعة تنسخينه مع الملف إلى Claude.', actions: [{ label: 'قيّمي العمل بالمعايير', act: 'openDesign' }] };
+  if (fl && fl.steps[c.step].k === 'applied') { c.answers.applied = ATT; await Chat.put(c); await Chat.say(note); return next(Chat.get()); }
+  await Chat.put(c); await Chat.say(note);
+};
+A.openDesign = () => { M.state.dr = M.state.dr || { title: '', context: '', files: [], scores: {} }; M.state.adv = 'design'; M.render(); };
+A.copyMsg = (el) => { const m = Chat.get().messages.slice().reverse().find(x => x.report && x.report.copy); if (m) UI.copy(m.report.copy); };
 A.addNext = async () => {
-  const r = S.get('review-daily-' + U.today());
+  const r = S.get('review-daily-' + U.today()); if (!r) return;
   await M.Tasks.save(null, { title: r.next, date: U.addDays(U.today(), 1), priority: 'high', category: 'learn', isMain: true });
   UI.toast('أضيفت لمهام الغد', 'good');
 };
-
-/* ---------- المراجعة الأسبوعية ---------- */
-function weekly() {
-  const offset = M.state.revWeek || 0;
-  const [a, b] = M.R.week(U.addDays(U.today(), offset * 7));
-  const id = 'review-weekly-' + a, saved = S.get(id) || {};
-  const m = M.R.metrics(a, b), i = M.R.insights(m);
-  const list = (arr) => arr.length ? `<ul>${arr.map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>` : '<p class="muted">لا يوجد بعد.</p>';
-  const extra = saved.works ? `\n\n## إجاباتي\nالأعمال والإنجازات: ${saved.works}\nما يحتاج إلى تحسين: ${saved.improve || '-'}\nأولويات الأسبوع القادم:\n${saved.priorities || '-'}` : '';
-  return `<div class="row between"><button class="btn small ghost" data-act="revWeek" data-d="-1">الأسبوع السابق</button><b>${U.fmt(a)} – ${U.fmt(b)}</b><button class="btn small ghost" data-act="revWeek" data-d="1" ${offset >= 0 ? 'disabled' : ''}>التالي</button></div>
-    <section class="card chat"><p class="bubble">«أرسلي لي الأعمال والإنجازات التي حققتِها هذا الأسبوع حتى نراجع تقدمك.»</p>
-      <form id="weekly-form" class="grid-form one" data-id="${id}" data-date="${a}">
-        <div class="field"><label for="w-works">أعمالي وإنجازاتي</label><textarea id="w-works" name="works" rows="3" required>${U.esc(saved.works)}</textarea></div>
-        <div class="field"><label for="w-improve">ما الذي يحتاج إلى تحسين؟</label><textarea id="w-improve" name="improve" rows="2">${U.esc(saved.improve)}</textarea></div>
-        <div class="field"><label for="w-pri">أولويات الأسبوع القادم (سطر لكل أولوية، 3 كحد أقصى)</label><textarea id="w-pri" name="priorities" rows="3">${U.esc(saved.priorities)}</textarea></div>
-        <label class="check"><input type="checkbox" name="addTasks" ${saved.tasksAdded ? 'disabled checked' : 'checked'}><span>${saved.tasksAdded ? 'أُضيفت الأولويات إلى المهام' : 'أضيفي الأولويات كمهام للأسبوع القادم'}</span></label>
-        <p class="form-error" hidden></p>
-        <button class="btn start" type="submit">احفظي المراجعة</button>
-      </form></section>
-    <section class="card result"><h2>تقرير الأسبوع</h2>
-      <div class="stats">${UI.stat('مهام منجزة', m.done.length)}${UI.stat('غير مكتملة', m.missed.length)}${UI.stat('تعلم', U.mins(m.learnMin))}${UI.stat('تطبيق', U.mins(m.practiceMin))}
-      ${UI.stat('مشاريع تقدمت', m.advanced.length)}${UI.stat('محتوى منشور', m.posts.length)}${UI.stat('تقديمات', m.applied.length)}${UI.stat('دخل مستلم', U.num(m.received), S.settings.currency)}</div>
-      <h3>المهارات التي تطورت</h3>${list(m.skills)}<h3>نقاط القوة</h3>${list(i.good)}<h3>التحديات</h3>${list(i.bad)}<h3>توصيات الأسبوع القادم</h3>${list(i.next)}
-      <details><summary>أرسلي التقرير إلى Claude لمراجعته</summary>${reportBox('weekly-text', wrap('راجع أسبوعي وحدد أهم ضعف وأولويات الأسبوع القادم.', goals() + M.R.text(m, 'تقريري الأسبوعي') + extra))}</details>
-    </section>`;
+A.addWeekTasks = async (el) => {
+  const old = S.get(el.dataset.id); if (!old || old.tasksAdded) return UI.toast('أُضيفت من قبل.');
+  let d = U.addDays(old.week, 7); if (d <= U.today()) d = U.addDays(U.today(), 1);
+  while (!S.settings.workDays.includes(U.parse(d).getDay()) && S.settings.workDays.length) d = U.addDays(d, 1);
+  for (const title of String(old.priorities).split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3)) await M.Tasks.save(null, { title, date: d, priority: 'high', category: 'learn' });
+  await S.patch(old.id, { tasksAdded: true }); UI.toast('أضيفت الأولويات كمهام', 'good');
+};
+async function greet(flowName) {
+  const h = new Date().getHours(), name = S.settings.name ? ' ' + S.settings.name : '', main = M.Tasks.main();
+  const out = [{ text: `أهلًا${name}. أنا مستشارك داخل «مساري». أعمل بقواعد على بياناتك المسجلة ولا أستخدم ذكاءً اصطناعيًا، وأسألك مباشرة لأن الصدق مع النفس هو ما يطور مسارك.` }];
+  if (flowName) { await Chat.say(out); return startFlow(flowName); }
+  if (h < 17) { out.push({ text: `${h < 12 ? 'صباح الخير' : 'طاب نهارك'}. ${main ? `مهمتك الأساسية الآن: «${main.title}».` : 'لم تحددي مهمة أساسية بعد.'}\nكيف حال تركيزك الآن؟` }); return Chat.say(out); }
+  await Chat.say(out); return startFlow('daily');
 }
-A.revWeek = (el) => { M.state.revWeek = Math.min(0, (M.state.revWeek || 0) + +el.dataset.d); M.render(); };
-async function saveWeekly(f) {
-  const works = f.works.value.trim(), err = f.querySelector('.form-error');
-  if (!works) { err.textContent = 'اكتبي ولو إنجازًا واحدًا، أو اكتبي «لم أنجز» بصدق.'; err.hidden = false; return; }
-  const { id, date } = f.dataset, old = S.get(id) || {};
-  const priorities = f.priorities.value.trim();
-  let tasksAdded = old.tasksAdded || false;
-  if (!tasksAdded && f.addTasks.checked && priorities) {
-    let d = U.addDays(date, 7);
-    if (d <= U.today()) d = U.addDays(U.today(), 1);
-    while (!S.settings.workDays.includes(U.parse(d).getDay()) && S.settings.workDays.length) d = U.addDays(d, 1);
-    for (const title of priorities.split('\n').map(x => x.trim()).filter(Boolean).slice(0, 3)) await M.Tasks.save(null, { title, date: d, priority: 'high', category: 'learn' });
-    tasksAdded = true;
+const reportHtml = (r) => `<div class="rep"><h3>${U.esc(r.title)}</h3>${r.lead ? `<p><b>${U.esc(r.lead)}</b></p>` : ''}${(r.blocks || []).map(b => `<h4>${U.esc(b.h)}</h4><ul>${(b.lines || []).map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>`).join('')}${r.step ? `<div class="step"><span>${U.esc(r.step.label)}</span><b>${U.esc(r.step.text)}</b></div>` : ''}</div>`;
+const msgHtml = (m) => {
+  if (m.from === 'me') return `<div class="msg me">${m.text ? `<div class="b">${U.esc(m.text)}</div>` : ''}${M.Files.gallery(m.files)}</div>`;
+  const acts = (m.actions || []).filter(a => ACTS.includes(a.act));
+  return `<div class="msg bot"><span class="who">المستشار</span>${m.text ? `<div class="b">${U.esc(m.text)}</div>` : ''}${m.report ? reportHtml(m.report) : ''}${m.analysis ? analysis() : ''}${acts.length ? `<div class="row">${acts.map(a => `<button class="btn small ${a.ghost ? 'ghost' : ''}" data-act="${a.act}" ${a.id ? `data-id="${U.esc(a.id)}"` : ''} ${a.val ? `data-val="${U.esc(a.val)}"` : ''}>${U.esc(a.label)}</button>`).join('')}</div>` : ''}</div>`;
+};
+function quick(c) {
+  const fl = FLOWS[c.flow], pill = (t, on, act = 'qr') => `<button class="pill ${on ? 'on' : ''}" data-act="${act}" data-t="${U.esc(t)}" ${act === 'multiToggle' ? `aria-pressed="${!!on}"` : ''}>${U.esc(t)}</button>`;
+  if (fl) {
+    const st = fl.steps[c.step];
+    if (st.multi) return st.multi.map(r => pill(r, (M.state.multi || []).includes(r), 'multiToggle')).join('') + '<button class="pill on" data-act="multiDone">تم</button>';
+    return (st.chips || []).map(t => pill(t)).join('');
   }
-  await S.save('review', { ...old, id, kind: 'weekly', date: U.today(), week: date, works, improve: f.improve.value.trim(), priorities, tasksAdded });
-  UI.toast('حُفظت المراجعة الأسبوعية', 'good'); M.render();
+  return ['مركزة وجاهزة', 'مشتتة', 'متعبة', 'قيّمي يومي', 'مراجعة الأسبوع', 'خطوتي التالية', 'تشخيص شامل', 'تقرير لـ Claude'].map(t => pill(t)).join('');
+}
+function chatView() {
+  const c = Chat.get();
+  return `<section class="card"><p class="who-note">مستشار محلي يعتمد على قواعد وبياناتك المسجلة، وليس ذكاءً اصطناعيًا. لا يرى تصاميمك.</p>
+    <div class="chat-log" role="log" aria-live="polite">${c.messages.map(msgHtml).join('')}${M.state.typing ? '<div class="typing" aria-label="يكتب"><i></i><i></i><i></i></div>' : ''}</div></section>
+    <div class="composer"><div class="qr">${quick(c)}</div>
+      <form id="chat-form"><label class="attach">أرفقي<input type="file" accept="image/*,application/pdf" multiple data-change="chatFile" aria-label="إرفاق عمل"></label>
+        <textarea id="chat-in" data-draft rows="1" placeholder="اكتبي ردك هنا" enterkeyhint="send" aria-label="رسالتك">${U.esc(M.state.draft || '')}</textarea><button class="btn" type="submit">إرسال</button></form></div>`;
 }
 
 /* ---------- التشخيص ---------- */
@@ -272,15 +342,20 @@ A.reviewPost = () => goReview('claude', 'content');
 A.reviewCV = () => goReview('claude', 'cv');
 
 M.pages.advisor = () => {
-  const tab = M.state.adv || 'daily';
-  const body = { daily, weekly, analysis, design, claude: claudeTab }[tab]();
-  return `${UI.head('المستشار', 'يعمل الآن على بياناتك المسجلة بقواعد واضحة، داخل جهازك.')}
-    ${UI.tabs('adv', { daily: 'متابعة اليوم', weekly: 'مراجعة الأسبوع', analysis: 'تشخيص وخطوة تالية', design: 'مراجعة تصميم', claude: 'تقرير لـ Claude' }, tab)}${body}`;
+  const tab = ['design', 'claude'].includes(M.state.adv) ? M.state.adv : 'chat';
+  const body = { chat: chatView, design, claude: claudeTab }[tab]();
+  return `${UI.head('المستشار', 'محادثة تسألك مباشرة وتعطيك تقريرًا بما سجلتِه.')}
+    ${UI.tabs('adv', { chat: 'محادثة', design: 'مراجعة تصميم', claude: 'تقرير لـ Claude' }, tab)}${body}`;
 };
 M.after = M.after || {};
 M.after.advisor = () => {
-  document.getElementById('daily-form')?.addEventListener('submit', (e) => { e.preventDefault(); evaluateDay(e.target); });
-  document.getElementById('weekly-form')?.addEventListener('submit', (e) => { e.preventDefault(); saveWeekly(e.target); });
+  document.getElementById('chat-form')?.addEventListener('submit', (e) => { e.preventDefault(); send(M.state.draft || ''); });
+  if (document.querySelector('.chat-log') && !M.state.greeting && !M.state.typing) {
+    const c = Chat.get(), f = M.state.startFlow;
+    M.state.startFlow = '';
+    if (f || !c.messages.length) { M.state.greeting = true; (c.messages.length ? startFlow(f) : greet(f)).finally(() => { M.state.greeting = false; }); }
+  }
+  if (M.state.toBottom && document.querySelector('.chat-log')) { M.state.toBottom = false; window.scrollTo(0, document.documentElement.scrollHeight); }
   techCheck();
 };
 })();
