@@ -1,6 +1,6 @@
 /* مساري — النواة: الأدوات والتخزين وعناصر الواجهة */
 'use strict';
-const M = window.M = { pages: {}, actions: {}, VERSION: '1.1.0' };
+const M = window.M = { pages: {}, actions: {}, VERSION: '1.2.0' };
 
 /* ---------- أدوات ---------- */
 const U = M.U = {

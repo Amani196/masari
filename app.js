@@ -26,7 +26,17 @@ M.seed = async () => {
       await M.DB.put('items', up); S.items.set(up.id, up);
     }
   }
-  await S.saveMeta({ lessonsV: 2, seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
+  if ((S.meta.lessonsV || 0) < 3) {
+    /* المنهج الجديد: تُحذف الدروس القديمة التي لم تلمسيها، وتبقى التي عملتِ عليها */
+    const keep = new Set(M.C.seedIds());
+    for (const l of S.list('lesson')) {
+      if (!l.id.startsWith('seed-') || keep.has(l.id)) continue;
+      const touched = l.status !== 'todo' || l.notes || +l.mastery;
+      if (!touched) { await M.DB.del('items', l.id); S.items.delete(l.id); }
+      else if (!(l.track in M.C.tracks)) { const up = { ...l, track: 'basics' }; await M.DB.put('items', up); S.items.set(up.id, up); }
+    }
+  }
+  await S.saveMeta({ lessonsV: 3, seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
 };
 
 M.route = () => { const h = location.hash.slice(1); return M.pages[h] ? h : 'today'; };
@@ -133,6 +143,87 @@ async function serviceWorker() {
   } catch (e) { console.warn('SW', e); }
 }
 
+/* ---------- الوضع الليلي والنهاري وشاشة الترحيب ---------- */
+const ICON = {
+  sun: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800"/></svg>',
+  moon: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 119.500 4a7 7 0 0010.500 10.500z"/></svg>',
+};
+const isDark = () => S.settings.theme === 'dark' || (S.settings.theme !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+M.paintThemeBtn = () => { const b = document.getElementById('theme-btn'); if (b) { b.innerHTML = isDark() ? ICON.sun : ICON.moon; b.setAttribute('aria-pressed', isDark()); b.title = isDark() ? 'التحويل إلى الوضع النهاري' : 'التحويل إلى الوضع الليلي'; } };
+M.actions.themeToggle = async () => { await S.saveSettings({ theme: isDark() ? 'light' : 'dark' }); M.applyTheme(); M.paintThemeBtn(); M.splash.look(); if (M.splash.el && !M.splash.el.classList.contains('closing')) M.splash.arm(); };
+
+const MSG = {
+  day: ['يوم جديد وصفحة بيضاء. ابدئي بخطوة صغيرة.', 'قهوتك جاهزة وأولى مهامك تنتظر. هيا بنا!', 'كل تصميم عظيم بدأ بخطوط بسيطة.', 'اليوم تحدٍّ جديد يناديكِ، وأنتِ قادرة عليه.', 'نشاطك أجمل ما في هذا الصباح. أنجزي واستمتعي.'],
+  night: ['مساء هادئ لإنهاء ما بدأتِ. خطوة واحدة تكفي.', 'ما أنجزتِه اليوم يستحق الفخر. أكملي بهدوء.', 'القمر معك وقلمك جاهز. لنختم اليوم بإنجاز.', 'مراجعة قصيرة الليلة تصنع غدًا أفضل.', 'التعب يمر والإنجاز يبقى. أنتِ تتقدمين.'],
+};
+const SPLASH_MS = 4800;
+M.splash = {
+  el: null, timer: null, msg: '',
+  timeMode() { const h = new Date().getHours(); return h >= 17 || h < 5 ? 'night' : 'day'; },
+  greeting() { const h = new Date().getHours(), n = (S.settings.name || '').trim(); const g = h < 5 || h >= 17 ? 'مساء الخير' : h < 12 ? 'صباح الخير' : 'يومك سعيد'; return n ? `${g} يا ${n}` : g; },
+  html() {
+    return `<button class="splash-theme" data-act="themeToggle" aria-label="تبديل الوضع الليلي والنهاري"></button>
+    <div class="splash-inner">
+      <svg class="splash-art" viewBox="0 0 320 220" aria-hidden="true" focusable="false">
+        <g class="s-sky"></g>
+        <rect x="14" y="186" width="292" height="10" rx="5" class="s-desk"/>
+        <g class="s-book"><rect x="70" y="92" width="112" height="96" rx="8" class="s-cover"/><rect x="76" y="98" width="100" height="84" rx="5" class="s-paper"/>
+          <text x="126" y="115" text-anchor="middle" class="s-title">مهامي</text>
+          <g class="s-todo">
+            <rect x="86" y="126" width="12" height="12" rx="3" class="s-box"/><path class="s-tick t1" d="M88 132l3 3.500 6-7.500"/><rect x="106" y="130" width="58" height="4" rx="2" class="s-line"/>
+            <rect x="86" y="146" width="12" height="12" rx="3" class="s-box"/><path class="s-tick t2" d="M88 152l3 3.500 6-7.500"/><rect x="106" y="150" width="48" height="4" rx="2" class="s-line"/>
+            <rect x="86" y="166" width="12" height="12" rx="3" class="s-box"/><rect x="106" y="170" width="38" height="4" rx="2" class="s-line"/>
+          </g></g>
+        <g class="s-steam"><path d="M222 108c-7-9 7-14 0-24"/><path d="M238 110c-7-9 7-14 0-24"/></g>
+        <path d="M206 118h50v16a22 22 0 01-22 22h-6a22 22 0 01-22-22z" class="s-cup"/><path d="M256 124h7a9 9 0 010 18h-9" class="s-handle"/><rect x="211" y="123" width="40" height="7" rx="3.500" class="s-band"/>
+        <g class="s-pen" transform="rotate(-24 190 176)"><rect x="150" y="170" width="78" height="10" rx="3" class="s-pen-body"/><path d="M150 170l-16 5 16 5z" class="s-pen-tip"/><rect x="220" y="170" width="9" height="10" rx="3" class="s-pen-cap"/></g>
+      </svg>
+      <h1 class="splash-hello">${U.esc(this.greeting())}</h1>
+      <p class="splash-msg">${U.esc(this.msg)}</p>
+      <button class="splash-go" data-act="splashGo">ابدئي يومك</button>
+      <div class="splash-bar" aria-hidden="true"><i></i></div>
+    </div>`;
+  },
+  look() {
+    if (!this.el) return;
+    const mode = isDark() ? 'night' : 'day';
+    this.el.classList.toggle('night', mode === 'night'); this.el.classList.toggle('day', mode === 'day');
+    this.el.querySelector('.splash-theme').innerHTML = mode === 'night' ? ICON.sun : ICON.moon;
+    this.lookSky(mode, this.el.querySelector('.s-sky'));
+  },
+  show() {
+    if (window.MASARI_NOSPLASH) return;
+    const pool = MSG[this.timeMode()];
+    this.msg = pool[Math.floor(Math.random() * pool.length)];
+    const el = this.el = document.createElement('div');
+    el.id = 'splash'; el.className = 'splash ' + this.timeMode(); el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', 'شاشة الترحيب');
+    el.innerHTML = this.html();
+    document.body.append(el); document.body.classList.add('splashing');
+    /* الشاشة تتبع الوقت عند الفتح، ثم يغيّرها زر الوضع */
+    el.querySelector('.splash-theme').innerHTML = this.timeMode() === 'night' ? ICON.sun : ICON.moon;
+    this.lookSky(this.timeMode(), el.querySelector('.s-sky'));
+    this.arm();
+    el.querySelector('.splash-go').focus({ preventScroll: true });
+  },
+  lookSky(mode, sky) { sky.innerHTML = mode === 'night'
+    ? '<path d="M270 24a24 24 0 1 0 16 41 20 20 0 0 1-16-41z" class="s-sun"/><g class="s-star"><circle cx="40" cy="40" r="2.500"/><circle cx="96" cy="26" r="2"/><circle cx="170" cy="48" r="3"/><circle cx="220" cy="22" r="2"/><circle cx="300" cy="96" r="2"/></g>'
+    : '<g class="s-rays"><g stroke="currentColor" stroke-width="5" stroke-linecap="round">' + [0, 45, 90, 135, 180, 225, 270, 315].map(a => `<line x1="262" y1="22" x2="262" y2="8" transform="rotate(${a} 262 50)"/>`).join('') + '</g></g><circle cx="262" cy="50" r="20" class="s-sun"/>'; },
+  arm() {
+    clearTimeout(this.timer);
+    const bar = this.el.querySelector('.splash-bar i');
+    bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = `splashbar ${SPLASH_MS}ms linear forwards`;
+    this.timer = setTimeout(() => this.hide(), SPLASH_MS);
+  },
+  hide() {
+    clearTimeout(this.timer);
+    const el = this.el; if (!el || el.classList.contains('closing')) return;
+    el.classList.add('closing');
+    const done = () => { el.remove(); document.body.classList.remove('splashing'); if (this.el === el) this.el = null; };
+    el.addEventListener('animationend', (e) => { if (e.animationName === 'iris' || e.animationName === 'irisfade') done(); });
+    setTimeout(done, 1500);
+  },
+};
+M.actions.splashGo = () => M.splash.hide();
 async function boot() {
   document.getElementById('nav').innerHTML = NAV.map(([r, label, icon]) => `<a href="#${r}" data-act="nav" data-r="${r}"><svg viewBox="0 0 24 24" aria-hidden="true">${icon}</svg><span>${label}</span></a>`).join('');
   try {
@@ -144,10 +235,11 @@ async function boot() {
     M.DB.idb = null; M.DB.mode = 'memory';
     await M.seed();
   }
-  M.applyTheme();
+  M.applyTheme(); M.paintThemeBtn();
   M.Timer.load();
   bind();
   M.render();
+  M.splash.show();
   if (M.DB.mode === 'memory') UI.toast('تعذر فتح التخزين: لن تُحفظ البيانات. أغلقي التصفح الخاص وأعيدي الفتح.', 'bad');
   setInterval(() => M.Timer.tick(), 500);
   M.Timer.tick();

@@ -256,7 +256,7 @@ M.changes.timerKind = (el) => { Timer.state.kind = el.value; Timer.persist(); };
 const Ch = M.Challenge = {
   id: (d = U.today()) => 'challenge-' + d,
   get: (d = U.today()) => S.get(Ch.id(d)) || { id: Ch.id(d), date: d, swaps: 0, status: 'open' },
-  of(c) { if (c.title) return { kind: c.kind, title: c.title, desc: c.desc, min: c.min }; const N = C.challenges.length, i = (((U.daySeed(c.date) + (c.swaps || 0)) * 17) % N + N) % N, x = C.challenges[i]; return { kind: x[0], title: x[1], desc: x[2], min: x[3] }; },
+  of(c) { if (c.title) return { kind: c.kind, title: c.title, desc: c.desc, min: c.min }; return C.brief(U.daySeed(c.date) + (c.swaps || 0) * 37); },
   streak() {
     let d = U.today(), n = 0;
     if (S.get(Ch.id(d))?.status !== 'done') d = U.addDays(d, -1);
@@ -270,13 +270,13 @@ const Ch = M.Challenge = {
     if (c.status === 'done') body = `<p class="win">أنجزتِ تحدي اليوم. عودي غدًا لتحدٍ جديد.</p>${c.note ? `<p class="pre">${U.esc(c.note)}</p>` : ''}${M.Files.gallery(c.files)}`;
     else if (c.status === 'accepted') body = `${meta}<div class="row"><button class="btn" data-act="chDone">أنجزته</button><button class="btn ghost" data-act="timerTask" data-id="${U.esc(c.taskId || '')}" ${c.taskId ? '' : 'hidden'}>ابدئي جلسة</button></div>`;
     else body = `${meta}<div class="row"><button class="btn" data-act="chAccept">أقبل التحدي</button>${(c.swaps || 0) < 2 ? '<button class="btn ghost" data-act="chSwap">تحدٍ آخر</button>' : ''}</div>`;
-    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2><p>${U.esc(x.desc)}</p>${body}</section>`;
+    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2><p class="pre brief">${U.esc(x.desc)}</p>${body}</section>`;
   },
 };
 A.chSwap = async () => { const c = Ch.get(); await S.save('challenge', { ...c, swaps: (c.swaps || 0) + 1 }); M.render(); };
 A.chAccept = async () => {
   const c = Ch.get(), x = Ch.of(c);
-  const t = await T.save(null, { title: 'تحدي: ' + x.title, notes: x.desc, date: U.today(), priority: 'high', category: x.kind === 'career' ? 'jobs' : x.kind === 'marketing' ? 'marketing' : x.kind === 'study' ? 'learn' : 'design', isMain: true });
+  const t = await T.save(null, { title: 'تحدي: ' + x.title, notes: x.desc, date: U.today(), priority: 'high', category: x.kind === 'study' ? 'learn' : 'design', isMain: true });
   await S.patch(t.id, { challengeId: c.id });
   await S.save('challenge', { ...c, ...x, status: 'accepted', taskId: t.id });
   UI.toast('بدأ التحدي. صار مهمتك الأساسية اليوم.', 'good'); M.render();

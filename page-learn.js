@@ -29,7 +29,7 @@ function editLesson(id, preset) {
   UI.form({ title: old ? 'تعديل الدرس' : 'درس جديد', fields: lessonFields, values: old || preset, onSave: (v) => saveLesson(old, v),
     onDelete: old ? () => S.removeWithUndo(id, 'الدرس') : null });
 }
-A.lessonAdd = () => editLesson(null, { track: M.state.track || 'affinity', level: M.state.level || 'beg', status: 'todo', mastery: 0 });
+A.lessonAdd = () => editLesson(null, { track: M.state.track || 'basics', level: M.state.level || 'beg', status: 'todo', mastery: 0 });
 A.lessonEdit = (el) => editLesson(el.dataset.id);
 A.lessonStart = async (el) => { const l = S.get(el.dataset.id); await saveLesson(l, { ...l, status: 'doing' }); M.render(); };
 A.lessonDone = (el) => {
@@ -42,10 +42,15 @@ A.lessonTask = async (el) => {
   await M.Tasks.save(null, { title: 'تمرين: ' + l.title, notes: l.exercise, date: U.today(), priority: 'med', category: 'learn' });
   UI.toast('أُضيف التمرين إلى مهام اليوم', 'good'); M.render();
 };
+A.lessonTaskN = async (el) => {
+  const l = S.get(el.dataset.id), t = (l.tasks || [])[+el.dataset.i]; if (!t) return;
+  await M.Tasks.save(null, { title: 'تصميم: ' + t.slice(0, 60), notes: t + '\n(من درس: ' + l.title + ')', date: U.today(), priority: 'med', category: 'design' });
+  UI.toast('أُضيفت مهمة التصميم إلى مهام اليوم', 'good'); M.render();
+};
 A.track = (el) => { M.state.track = el.dataset.id; M.state.level = ''; M.render(); };
 
 M.pages.learn = () => {
-  const track = M.state.track || 'affinity';
+  const track = M.state.track in C.tracks ? M.state.track : 'basics';
   const all = S.list('lesson', l => l.track === track);
   const level = M.state.level || (['beg', 'mid', 'adv'].find(lv => all.some(l => l.level === lv && l.status !== 'done')) || 'beg');
   M.state.level = level;
@@ -57,7 +62,7 @@ M.pages.learn = () => {
   const next = all.find(l => l.status === 'doing') || all.find(l => l.status !== 'done');
   return `${UI.head('مسارات التعلم', 'درس، ثم تمرين، ثم انتقال. لا حاجة للاستعجال.', '<button class="btn" data-act="lessonAdd">+ درس</button>')}
     <div class="tracks">${cards}</div>
-    <p class="note">شرح الدروس والتمارين هنا بالعربية. روابط المصادر المجانية أغلبها بالإنجليزية، ويمكنك ترجمة صفحتها من Safari.</p>${track === 'affinity' ? '<p class="note">تطبيق أفينيتي (Affinity) متاح مجانًا على iPad منذ أواخر 2026. المصادر الرسمية بالإنجليزية، وتستطيعين إضافة رابط شرح عربي لأي درس من «تعديل». بعض الدروس مصورة على نسخة الكمبيوتر، وقد تختلف أماكن الأدوات.</p>' : ''}
+    <p class="note">الدروس مرتبة: ابدئي بأساسيات التصميم، ثم كانفا، ثم أفينيتي، ثم فيجما. المصادر عربية ومجانية، وبعضها يطلب إنشاء حساب مجاني. تحققت من وجود صفحات المصادر عند إعداد التطبيق، لكنني لم أشاهد كل الفيديوهات. إن لم يعمل رابط، عدّليه من زر «تعديل».${track === 'affinity' ? ' واجهة أفينيتي تتغير بين الإصدارات، فقد تختلف أماكن الأدوات عن الشرح.' : ''}</p>
     ${next ? `<div class="banner soft"><span>خطوتك التالية: <b>${U.esc(next.title)}</b></span><button class="btn small ghost" data-act="lessonTask" data-id="${next.id}">أضيفي تمرينها لليوم</button></div>` : ''}
     ${UI.tabs('level', C.levels, level)}
     <div class="list">${list.length ? list.map(l => `<article class="card lesson">
@@ -65,10 +70,12 @@ M.pages.learn = () => {
       <p>${U.esc(l.desc)}</p>
       ${l.goal ? `<p><b>الهدف:</b> ${U.esc(l.goal)}</p>` : ''}
       ${l.exercise ? `<p class="exercise"><b>تمرين:</b> ${U.esc(l.exercise)}</p>` : ''}
+      ${(l.res || []).length ? `<div class="res"><h4>مصادر عربية مجانية</h4><ul>${l.res.map(r => U.safeUrl(r[2]) ? `<li><span class="chip">${C.resKinds[r[0]] || 'مصدر'}</span> <a class="link" href="${U.esc(U.safeUrl(r[2]))}" target="_blank" rel="noopener noreferrer">${U.esc(r[1])} ↗</a></li>` : '').join('')}</ul></div>` : ''}
+      ${(l.tasks || []).length ? `<div class="res"><h4>مهام للتصميم</h4><ul>${l.tasks.map((t, i) => `<li><span>${U.esc(t)}</span> <button class="btn small ghost" data-act="lessonTaskN" data-id="${l.id}" data-i="${i}">أضيفيها لمهامي</button></li>`).join('')}</ul></div>` : ''}
       ${l.notes ? `<p class="muted"><b>ملاحظاتي:</b> ${U.esc(l.notes)}</p>` : ''}
       <div class="mastery"><span>الإتقان ${+l.mastery}%</span>${UI.bar(l.mastery)}</div>
       <div class="row">
-        ${UI.link(l.url, 'المصدر الرسمي المجاني (بالإنجليزية)') || `<button class="link" data-act="lessonEdit" data-id="${l.id}">+ أضيفي رابطًا</button>`}
+        ${UI.link(l.url, 'رابطي الإضافي') || `<button class="link" data-act="lessonEdit" data-id="${l.id}">+ أضيفي رابطًا</button>`}
         <span class="grow"></span>
         ${l.status === 'todo' ? `<button class="btn small ghost" data-act="lessonStart" data-id="${l.id}">بدأت</button>` : ''}
         ${l.status !== 'done' ? `<button class="btn small" data-act="lessonDone" data-id="${l.id}">أكملته</button>` : ''}
@@ -109,6 +116,7 @@ A.stage = async (el) => {
   M.render();
 };
 A.stageOpen = (el) => { M.state.stage = M.state.stage === el.dataset.i ? '' : el.dataset.i; M.render(); };
+const resList = (arr) => `<ul class="res-list">${arr.map(r => U.safeUrl(r[2]) ? `<li><span class="chip">${C.resKinds[r[0]] || 'مصدر'}</span> <a class="link" href="${U.esc(U.safeUrl(r[2]))}" target="_blank" rel="noopener noreferrer">${U.esc(r[1])} ↗</a></li>` : '').join('')}</ul>`;
 const swatches = (s) => (String(s || '').match(/#[0-9a-fA-F]{6}\b/g) || []).map(h => `<span class="swatch"><i style="background:${h}"></i>${h}</span>`).join('');
 
 M.pages.identity = () => {
@@ -118,6 +126,9 @@ M.pages.identity = () => {
     return `${UI.head('الهوية البصرية والتصميم', 'كل مشروع يمر بست عشرة مرحلة، ولكل مرحلة مخرج وسؤال يدربك على التفكير.', '<button class="btn" data-act="brandAdd">+ مشروع هوية</button>')}
       <div class="grid">${list.map(b => { const n = Object.keys(b.stages || {}).length; return `<button class="card tile" data-act="brandOpen" data-id="${b.id}"><h3>${U.esc(b.name)}</h3><p>${U.esc(b.field)}${b.practice ? ' · تدريبي' : ''}</p><span>${n} من ${C.stages.length} مرحلة</span>${UI.bar(U.pct(n, C.stages.length))}</button>`; }).join('')}</div>
       ${list.length ? '' : UI.empty('ابدئي بعلامة تدريبية، مثل مقهى أو متجر من خيالك.', '<button class="btn" data-act="brandAdd">أنشئي أول مشروع</button>')}
+      <section class="card"><h2>شروحات تصميم هوية متكاملة (مجانية)</h2><p class="muted">اختاري البرنامج الذي تعملين به. لا أدّعي أن لكل برنامج فيديو عربيًا كاملًا، وما لم أجده كتبته لك صراحة.</p>
+        ${C.brandGuides.map(g => `<details><summary>${g.t}</summary><p>${U.esc(g.note)}</p>${resList(g.r)}</details>`).join('')}</section>
+      <section class="card"><h2>ترتيب عرض الهوية في الموكابات</h2><ol class="roadmap">${C.brandOrder.map(x => `<li><b>${U.esc(x)}</b></li>`).join('')}</ol><p class="muted">رتبي الشرائح بهذا التسلسل في عرض واحد، ثم ضعي التطبيقات داخل موكابات واقعية.</p></section>
       <section class="card"><h2>خريطة المراحل</h2><ol class="roadmap">${C.stages.map(s => `<li><b>${s[0]}</b><span>${s[1]}</span></li>`).join('')}</ol></section>`;
   }
   const n = Object.keys(brand.stages || {}).length;
