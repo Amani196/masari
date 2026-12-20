@@ -16,7 +16,30 @@
 <link rel="icon" href="icon-192.png">
 <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="splashing">
+<div id="splash" class="splash day" role="dialog" aria-label="شاشة الترحيب">
+<button class="splash-theme" data-act="themeToggle" aria-label="تبديل الوضع الليلي والنهاري"></button>
+<div class="splash-inner">
+<svg class="splash-art" viewBox="0 0 320 220" aria-hidden="true" focusable="false">
+        <g class="s-sky"><g class="s-rays"><g stroke="currentColor" stroke-width="5" stroke-linecap="round"><line x1="262" y1="22" x2="262" y2="8" transform="rotate(0 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(45 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(90 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(135 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(180 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(225 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(270 262 50)"/><line x1="262" y1="22" x2="262" y2="8" transform="rotate(315 262 50)"/></g></g><circle cx="262" cy="50" r="20" class="s-sun"/></g>
+        <rect x="14" y="186" width="292" height="10" rx="5" class="s-desk"/>
+        <g class="s-book"><rect x="70" y="92" width="112" height="96" rx="8" class="s-cover"/><rect x="76" y="98" width="100" height="84" rx="5" class="s-paper"/>
+          <text x="126" y="115" text-anchor="middle" class="s-title">مهامي</text>
+          <g class="s-todo">
+            <rect x="86" y="126" width="12" height="12" rx="3" class="s-box"/><path class="s-tick t1" d="M88 132l3 3.500 6-7.500"/><rect x="106" y="130" width="58" height="4" rx="2" class="s-line"/>
+            <rect x="86" y="146" width="12" height="12" rx="3" class="s-box"/><path class="s-tick t2" d="M88 152l3 3.500 6-7.500"/><rect x="106" y="150" width="48" height="4" rx="2" class="s-line"/>
+            <rect x="86" y="166" width="12" height="12" rx="3" class="s-box"/><rect x="106" y="170" width="38" height="4" rx="2" class="s-line"/>
+          </g></g>
+        <g class="s-steam"><path d="M222 108c-7-9 7-14 0-24"/><path d="M238 110c-7-9 7-14 0-24"/></g>
+        <path d="M206 118h50v16a22 22 0 01-22 22h-6a22 22 0 01-22-22z" class="s-cup"/><path d="M256 124h7a9 9 0 010 18h-9" class="s-handle"/><rect x="211" y="123" width="40" height="7" rx="3.500" class="s-band"/>
+        <g class="s-pen" transform="rotate(-24 190 176)"><rect x="150" y="170" width="78" height="10" rx="3" class="s-pen-body"/><path d="M150 170l-16 5 16 5z" class="s-pen-tip"/><rect x="220" y="170" width="9" height="10" rx="3" class="s-pen-cap"/></g>
+      </svg>
+<h1 class="splash-hello">صباح الخير</h1>
+<p class="splash-msg">يوم جديد وصفحة بيضاء. ابدئي بخطوة صغيرة.</p>
+<button class="splash-go" data-act="splashGo">ابدئي يومك</button>
+<div class="splash-bar" aria-hidden="true"><i></i></div>
+</div>
+</div>
 <!--app-->
 <aside id="side" aria-label="أقسام التطبيق">
   <div class="brand"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="13" fill="#f4b6d2"/><path d="M36 14c-10 0-4 20-14 20-5 0-7-3-10-3" fill="none" stroke="#2f1a52" stroke-width="4.500" stroke-linecap="round"/><circle cx="36" cy="14" r="4" fill="#2f1a52"/></svg><b>مساري</b></div>

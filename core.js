@@ -1,6 +1,30 @@
+/* مساري — شاشة الترحيب تُضبط هنا قبل أي شيء آخر ليبدأ الفتح فورًا */
+(function () {
+  var h = new Date().getHours(), night = h >= 17 || h < 5, el = document.getElementById('splash');
+  var greet = h >= 5 && h < 12 ? 'صباح الخير' : 'مساء الخير';
+  var MSG = { day: ['يوم جديد وصفحة بيضاء. ابدئي بخطوة صغيرة.', 'قهوتك جاهزة وأولى مهامك تنتظر. هيا بنا!', 'كل تصميم عظيم بدأ بخطوط بسيطة.', 'اليوم تحدٍّ جديد يناديكِ، وأنتِ قادرة عليه.', 'نشاطك أجمل ما في هذا الصباح. أنجزي واستمتعي.'],
+    night: ['مساء هادئ لإنهاء ما بدأتِ. خطوة واحدة تكفي.', 'ما أنجزتِه اليوم يستحق الفخر. أكملي بهدوء.', 'القمر معك وقلمك جاهز. لنختم اليوم بإنجاز.', 'مراجعة قصيرة الليلة تصنع غدًا أفضل.', 'التعب يمر والإنجاز يبقى. أنتِ تتقدمين.'] };
+  var pool = MSG[night ? 'night' : 'day'], msg = pool[Math.floor(Math.random() * pool.length)];
+  var rays = [0, 45, 90, 135, 180, 225, 270, 315].map(function (a) { return '<line x1="262" y1="22" x2="262" y2="8" transform="rotate(' + a + ' 262 50)"/>'; }).join('');
+  window.__spSky = function (mode) {
+    return mode === 'night'
+      ? '<path d="M270 24a24 24 0 1 0 16 41 20 20 0 0 1-16-41z" class="s-sun"/><g class="s-star"><circle cx="40" cy="40" r="2.500"/><circle cx="96" cy="26" r="2"/><circle cx="170" cy="48" r="3"/><circle cx="220" cy="22" r="2"/><circle cx="300" cy="96" r="2"/></g>'
+      : '<g class="s-rays"><g stroke="currentColor" stroke-width="5" stroke-linecap="round">' + rays + '</g></g><circle cx="262" cy="50" r="20" class="s-sun"/>';
+  };
+  window.__sp = { mode: night ? 'night' : 'day', greet: greet, msg: msg };
+  if (el) {
+    el.className = 'splash ' + (night ? 'night' : 'day');
+    el.querySelector('.splash-hello').textContent = greet;
+    el.querySelector('.splash-msg').textContent = msg;
+    el.querySelector('.s-sky').innerHTML = window.__spSky(night ? 'night' : 'day');
+    el.querySelector('.splash-theme').innerHTML = night
+      ? '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.500"/><path d="M12 2.500v2.500M12 19v2.500M2.500 12H5M19 12h2.500M5.300 5.300l1.800 1.800M16.900 16.900l1.800 1.800M5.300 18.700l1.800-1.800M16.900 7.100l1.800-1.800"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 119.500 4a7 7 0 0010.500 10.500z"/></svg>';
+  }
+})();
 /* مساري — النواة: الأدوات والتخزين وعناصر الواجهة */
 'use strict';
-const M = window.M = { pages: {}, actions: {}, VERSION: '1.2.0' };
+const M = window.M = { pages: {}, actions: {}, VERSION: '1.3.0' };
 
 /* ---------- أدوات ---------- */
 const U = M.U = {

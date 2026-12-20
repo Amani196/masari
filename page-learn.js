@@ -29,7 +29,7 @@ function editLesson(id, preset) {
   UI.form({ title: old ? 'تعديل الدرس' : 'درس جديد', fields: lessonFields, values: old || preset, onSave: (v) => saveLesson(old, v),
     onDelete: old ? () => S.removeWithUndo(id, 'الدرس') : null });
 }
-A.lessonAdd = () => editLesson(null, { track: M.state.track || 'basics', level: M.state.level || 'beg', status: 'todo', mastery: 0 });
+A.lessonAdd = () => editLesson(null, { track: M.state.track || 'path', level: M.state.level || 'beg', status: 'todo', mastery: 0 });
 A.lessonEdit = (el) => editLesson(el.dataset.id);
 A.lessonStart = async (el) => { const l = S.get(el.dataset.id); await saveLesson(l, { ...l, status: 'doing' }); M.render(); };
 A.lessonDone = (el) => {
@@ -44,34 +44,32 @@ A.lessonTask = async (el) => {
 };
 A.lessonTaskN = async (el) => {
   const l = S.get(el.dataset.id), t = (l.tasks || [])[+el.dataset.i]; if (!t) return;
-  await M.Tasks.save(null, { title: 'تصميم: ' + t.slice(0, 60), notes: t + '\n(من درس: ' + l.title + ')', date: U.today(), priority: 'med', category: 'design' });
-  UI.toast('أُضيفت مهمة التصميم إلى مهام اليوم', 'good'); M.render();
+  await M.Tasks.save(null, { title: 'واجب: ' + t.slice(0, 60), notes: t + '\n(من درس: ' + l.title + ')', date: U.today(), priority: 'med', category: 'design' });
+  UI.toast('أُضيف الواجب إلى مهام اليوم', 'good'); M.render();
 };
 A.track = (el) => { M.state.track = el.dataset.id; M.state.level = ''; M.render(); };
 
 M.pages.learn = () => {
-  const track = M.state.track in C.tracks ? M.state.track : 'basics';
+  const track = M.state.track in C.tracks ? M.state.track : 'path';
   const all = S.list('lesson', l => l.track === track);
-  const level = M.state.level || (['beg', 'mid', 'adv'].find(lv => all.some(l => l.level === lv && l.status !== 'done')) || 'beg');
-  M.state.level = level;
-  const list = all.filter(l => l.level === level);
+  const list = all;
   const cards = Object.entries(C.tracks).map(([k, name]) => {
     const ls = S.list('lesson', l => l.track === k), d = ls.filter(l => l.status === 'done').length;
     return `<button class="track ${k === track ? 'on' : ''}" data-act="track" data-id="${k}" aria-pressed="${k === track}"><b>${name}</b><span>${d} من ${ls.length}</span>${UI.bar(U.pct(d, ls.length))}</button>`;
   }).join('');
   const next = all.find(l => l.status === 'doing') || all.find(l => l.status !== 'done');
-  return `${UI.head('مسارات التعلم', 'درس، ثم تمرين، ثم انتقال. لا حاجة للاستعجال.', '<button class="btn" data-act="lessonAdd">+ درس</button>')}
+  return `${UI.head('مسارات التعلم', 'فيديو واحد، ثم واجب تنفذينه بنفسك. خطوة خطوة، بلا استعجال.', '<button class="btn" data-act="lessonAdd">+ درس</button>')}
     <div class="tracks">${cards}</div>
-    <p class="note">الدروس مرتبة: ابدئي بأساسيات التصميم، ثم كانفا، ثم أفينيتي، ثم فيجما. المصادر عربية ومجانية، وبعضها يطلب إنشاء حساب مجاني. تحققت من وجود صفحات المصادر عند إعداد التطبيق، لكنني لم أشاهد كل الفيديوهات. إن لم يعمل رابط، عدّليه من زر «تعديل».${track === 'affinity' ? ' واجهة أفينيتي تتغير بين الإصدارات، فقد تختلف أماكن الأدوات عن الشرح.' : ''}</p>
+    <p class="note">كل قسم فيه فيديو واحد يكفي للبدء، وواجب تنفذينه. أخذت عناوين الفيديوهات من نتائج بحث يوتيوب ولم أشاهدها كلها، فإن لم يناسبك فيديو أو لم يفتح، استخدمي زر «تعديل» أو رابط البحث. أفينيتي وفيجما يشرحان غالبًا بالإنجليزية في بعض الأقسام، ويمكنك تفعيل الترجمة من ⚙ في يوتيوب.</p>
     ${next ? `<div class="banner soft"><span>خطوتك التالية: <b>${U.esc(next.title)}</b></span><button class="btn small ghost" data-act="lessonTask" data-id="${next.id}">أضيفي تمرينها لليوم</button></div>` : ''}
-    ${UI.tabs('level', C.levels, level)}
     <div class="list">${list.length ? list.map(l => `<article class="card lesson">
       <header><h3>${U.esc(l.title)}</h3>${UI.chip(STATUS[l.status], l.status === 'done' ? 'good' : l.status === 'doing' ? 'warn' : '')}</header>
       <p>${U.esc(l.desc)}</p>
       ${l.goal ? `<p><b>الهدف:</b> ${U.esc(l.goal)}</p>` : ''}
-      ${l.exercise ? `<p class="exercise"><b>تمرين:</b> ${U.esc(l.exercise)}</p>` : ''}
-      ${(l.res || []).length ? `<div class="res"><h4>مصادر عربية مجانية</h4><ul>${l.res.map(r => U.safeUrl(r[2]) ? `<li><span class="chip">${C.resKinds[r[0]] || 'مصدر'}</span> <a class="link" href="${U.esc(U.safeUrl(r[2]))}" target="_blank" rel="noopener noreferrer">${U.esc(r[1])} ↗</a></li>` : '').join('')}</ul></div>` : ''}
-      ${(l.tasks || []).length ? `<div class="res"><h4>مهام للتصميم</h4><ul>${l.tasks.map((t, i) => `<li><span>${U.esc(t)}</span> <button class="btn small ghost" data-act="lessonTaskN" data-id="${l.id}" data-i="${i}">أضيفيها لمهامي</button></li>`).join('')}</ul></div>` : ''}
+      ${l.exercise ? `<p class="exercise"><b>الواجب:</b> ${U.esc(l.exercise)}</p>` : ''}
+      ${(l.res || []).length ? `<div class="res"><h4>شاهدي (فيديو واحد يكفي للبدء)</h4><ul>${l.res.map(r => U.safeUrl(r[2]) ? `<li><span class="chip">${C.resKinds[r[0]] || 'مصدر'}</span> <a class="link" href="${U.esc(U.safeUrl(r[2]))}" target="_blank" rel="noopener noreferrer">${U.esc(r[1])} ↗</a></li>` : '').join('')}</ul></div>` : ''}
+      ${(l.guide || []).length ? `<details class="guide" ${l.status === 'doing' ? 'open' : ''}><summary>الدليل المكتوب</summary>${l.guide.map(g => `<h4>${U.esc(g[0])}</h4><ul>${g[1].map(x => `<li>${U.esc(x)}</li>`).join('')}</ul>`).join('')}</details>` : ''}
+      ${(l.tasks || []).length ? `<div class="res"><h4>واجبات (أضيفيها لمهامك)</h4><ul>${l.tasks.map((t, i) => `<li><span>${U.esc(t)}</span> <button class="btn small ghost" data-act="lessonTaskN" data-id="${l.id}" data-i="${i}">أضيفي الواجب</button></li>`).join('')}</ul></div>` : ''}
       ${l.notes ? `<p class="muted"><b>ملاحظاتي:</b> ${U.esc(l.notes)}</p>` : ''}
       <div class="mastery"><span>الإتقان ${+l.mastery}%</span>${UI.bar(l.mastery)}</div>
       <div class="row">

@@ -270,3 +270,19 @@ input[type=range]{flex:1;height:44px;accent-color:var(--accent)} .range{display:
 body.splashing{overflow:hidden}
 @media (prefers-reduced-motion:reduce){.splash.closing{animation:irisfade .4s forwards}.splash .s-rays,.splash .s-steam,.splash .s-pen{animation:none}.splash .s-tick{animation:none;stroke-dashoffset:0}.splash-art,.splash-hello,.splash-msg,.splash-go{animation:none}}
 #theme-btn{flex:none}
+.guide{background:var(--mauve);border-radius:14px;padding:4px 14px 12px}
+.guide ul{margin:4px 0 8px;display:flex;flex-direction:column;gap:6px}
+.guide h4{margin-top:10px;color:var(--accent)}
+
+/* v1.3: لوحة اليوم وتحدي العميل */
+.duo{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media (min-width:900px){.duo{grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);align-items:stretch}}
+.duo>.card{height:100%}
+.timer-note{color:var(--muted);font-size:.95rem;line-height:1.8;text-align:center;background:var(--pink-soft);border-radius:14px;padding:10px 14px}
+.challenge .lead{font-weight:700}
+.brief-list{margin:0;display:flex;flex-direction:column;gap:8px}
+.brief-list div{background:var(--card);border-radius:12px;padding:8px 12px}
+.brief-list dt{font-size:.82rem;font-weight:700;color:var(--accent)}
+.brief-list dd{margin:2px 0 0;line-height:1.8}
+.portfolio-note{background:var(--good-bg);color:var(--good);border-radius:12px;padding:10px 14px;font-weight:700;text-align:center}
+.hero .muted-on.clamp{-webkit-line-clamp:3}

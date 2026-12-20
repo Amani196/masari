@@ -210,9 +210,10 @@ const Timer = M.Timer = {
     const open = M.Tasks.sorted(S.list('task', t => !t.done));
     return `<section class="card timer" id="timer-card" aria-label="مؤقت التركيز">
       <h2>${st.phase === 'focus' ? 'مؤقت التركيز' : 'وقت الراحة'}</h2>
+      <p class="timer-note">${running ? (st.phase === 'focus' ? 'أنتِ في جلسة تركيز. تنفسي بهدوء وأكملي، فكل دقيقة تقربك من هدفك.' : 'وقت راحة يستحقه عقلك. اشربي ماءً وتمدّدي قليلًا.') : st.phase === 'focus' ? 'حان وقت أن نخطط للمستقبل. جهزي كوبًا من مشروبك المفضل، وابتعدي عن المشتتات، وأحضري ورقة وقلمًا، ثم اضغطي «ابدئي» لنبدأ المؤقت معًا.' : 'استريحي قليلًا، فقد أنجزتِ جلسة جميلة.'}</p>
       <div class="ring" data-ring style="--p:${(1 - Timer.left() / (st.minutes * 60 || 1)) * 100}"><div><span class="clock" data-clock dir="ltr">${Timer.clock(Timer.left())}</span><small>${task ? U.esc(task.title) : st.minutes + ' دقيقة'}</small></div></div>
       <div class="row center">
-        ${running ? '<button class="btn" data-act="timerPause">إيقاف مؤقت</button>' : `<button class="btn" data-act="timerStart">${paused ? 'استئناف' : 'بدء'}</button>`}
+        ${running ? '<button class="btn" data-act="timerPause">إيقاف مؤقت</button>' : `<button class="btn" data-act="timerStart">${paused ? 'استئناف' : 'ابدئي'}</button>`}
         <button class="btn ghost" data-act="timerReset">إعادة</button>
         ${(running || paused) && st.phase === 'focus' ? '<button class="btn ghost" data-act="timerStop">إنهاء وتسجيل</button>' : ''}
       </div>
@@ -256,7 +257,7 @@ M.changes.timerKind = (el) => { Timer.state.kind = el.value; Timer.persist(); };
 const Ch = M.Challenge = {
   id: (d = U.today()) => 'challenge-' + d,
   get: (d = U.today()) => S.get(Ch.id(d)) || { id: Ch.id(d), date: d, swaps: 0, status: 'open' },
-  of(c) { if (c.title) return { kind: c.kind, title: c.title, desc: c.desc, min: c.min }; return C.brief(U.daySeed(c.date) + (c.swaps || 0) * 37); },
+  of(c) { if (c.title) return { kind: c.kind, title: c.title, desc: c.desc, min: c.min, intro: c.intro, sections: c.sections }; return C.brief(U.daySeed(c.date) + (c.swaps || 0) * 37); },
   streak() {
     let d = U.today(), n = 0;
     if (S.get(Ch.id(d))?.status !== 'done') d = U.addDays(d, -1);
@@ -270,7 +271,8 @@ const Ch = M.Challenge = {
     if (c.status === 'done') body = `<p class="win">أنجزتِ تحدي اليوم. عودي غدًا لتحدٍ جديد.</p>${c.note ? `<p class="pre">${U.esc(c.note)}</p>` : ''}${M.Files.gallery(c.files)}`;
     else if (c.status === 'accepted') body = `${meta}<div class="row"><button class="btn" data-act="chDone">أنجزته</button><button class="btn ghost" data-act="timerTask" data-id="${U.esc(c.taskId || '')}" ${c.taskId ? '' : 'hidden'}>ابدئي جلسة</button></div>`;
     else body = `${meta}<div class="row"><button class="btn" data-act="chAccept">أقبل التحدي</button>${(c.swaps || 0) < 2 ? '<button class="btn ghost" data-act="chSwap">تحدٍ آخر</button>' : ''}</div>`;
-    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2><p class="pre brief">${U.esc(x.desc)}</p>${body}</section>`;
+    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2>${x.sections ? `<p class="lead">${U.esc(x.intro)}</p><dl class="brief-list">${x.sections.map(s => `<div><dt>${U.esc(s[0])}</dt><dd>${U.esc(s[1])}</dd></div>`).join('')}</dl>` : `<p class="pre brief">${U.esc(x.desc)}</p>`}
+      <p class="portfolio-note">${c.status === 'done' ? 'أضيفي هذا العمل إلى البورتفوليو الآن.' : 'نفذي هذه المهمة لنضيفها إلى البورتفوليو.'}</p>${body}</section>`;
   },
 };
 A.chSwap = async () => { const c = Ch.get(); await S.save('challenge', { ...c, swaps: (c.swaps || 0) + 1 }); M.render(); };
@@ -339,9 +341,9 @@ M.pages.today = () => {
   ].join('');
 
   const hero = `<section class="card hero">
-      <p class="q">ما أهم خطوة يمكنك إنجازها الآن؟</p>
+      <p class="q">مهمتك اليوم</p>
       ${main ? `<h2>${U.esc(main.title)}</h2>
-        <p class="muted-on">${C.categories[main.category] || ''}${main.notes ? ' · ' + U.esc(main.notes) : ''}</p>
+        <p class="muted-on ${main.challengeId ? '' : 'clamp'}">${C.categories[main.category] || ''}${main.challengeId ? ' · تفاصيل العميل في بطاقة التحدي' : main.notes ? ' · ' + U.esc(main.notes) : ''}</p>
         <div class="row">
           <button class="btn light" data-act="timerTask" data-id="${main.id}">بدء المهمة</button>
           <button class="btn outline" data-act="fiveMinutes" data-id="${main.id}">ابدئي بخمس دقائق</button>
@@ -353,7 +355,7 @@ M.pages.today = () => {
     </section>`;
 
   const name = s.name ? ' يا ' + U.esc(s.name) : '';
-  const hello = hour < 5 ? 'ليلة هادئة' : hour < 12 ? 'صباح الخير' : hour < 17 ? 'نهارك سعيد' : hour < 21 ? 'مساء الخير' : 'مساء هادئ';
+  const hello = hour >= 5 && hour < 12 ? 'صباح الخير' : 'مساء الخير';
   const head = `<section class="scene"><div class="greet"><p>${U.fmt(today, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}</p>
       <h1>${hello}${name}</h1>
       <button class="motto" data-act="nextMsg" title="رسالة أخرى">${U.esc(msg)}</button></div>${scene(hour)}</section>`;
@@ -362,16 +364,15 @@ M.pages.today = () => {
   if (calm) return `${head}${calmBtn}<div class="calm">${hero}${Timer.card()}</div>`;
 
   return `${head}${banners}
+  <div class="duo">${hero}${Ch.card()}</div>
   <div class="cols">
     <div class="col">
-      ${hero}
-      ${Ch.card()}
       <section class="card">
-        <header><h2>بقية مهام اليوم</h2><button class="btn small" data-act="taskAdd">+ مهمة</button></header>
+        <header><h2>بقية مهام اليوم</h2></header>
         <form id="quick-add" class="quick"><label class="sr" for="qa">مهمة جديدة لليوم</label><input id="qa" name="q" placeholder="اكتبي مهمة ثم اضغطي إضافة" autocomplete="off" enterkeyhint="done"><select name="cat" aria-label="المجال">${UI.options(C.categories, M.state.qcat || 'learn')}</select><button class="btn" type="submit">أضيفي</button></form>
         ${shown.length ? `<ul class="tasks">${shown.map((t, i) => T.row(t, { order: true, first: i === 0, last: i === shown.length - 1 })).join('')}</ul>` : UI.empty(main ? 'لا مهام أخرى. هذا جيد للتركيز.' : 'أضيفي أول مهمة لليوم.')}
         ${others.length > shown.length ? `<button class="link" data-act="showAll">عرض ${others.length - shown.length} إضافية</button>` : ''}
-        <div class="row tight">${others.length ? '<button class="link" data-act="lighten">قللي مهام اليوم</button>' : ''}<button class="link" data-act="allTasks">كل المهام والمواعيد القادمة</button></div>
+        <div class="row tight">${others.length ? '<button class="link" data-act="lighten">قللي مهام اليوم</button>' : ''}<button class="link" data-act="taskAdd">مهمة مفصلة بموعد</button><button class="link" data-act="allTasks">كل المهام والمواعيد القادمة</button></div>
       </section>
       ${overdue.length ? `<details class="card" ${M.state.overdueOpen ? 'open' : ''}><summary data-act="overdueToggle">بانتظار موعد جديد (${overdue.length})</summary><p class="muted">التأخير لا يعني الفشل. اختاري موعدًا يناسبك أو احذفي ما لم يعد مهمًا.</p><ul class="tasks">${overdue.map(t => T.row(t, { date: true, reschedule: true })).join('')}</ul></details>` : ''}
       <section class="card">
