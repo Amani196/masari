@@ -60,7 +60,7 @@ M.pages.learn = () => {
   const next = all.find(l => l.status === 'doing') || all.find(l => l.status !== 'done');
   return `${UI.head('مسارات التعلم', 'فيديو واحد، ثم واجب تنفذينه بنفسك. خطوة خطوة، بلا استعجال.', '<button class="btn" data-act="lessonAdd">+ درس</button>')}
     <div class="tracks">${cards}</div>
-    <p class="note">كل قسم فيه فيديو واحد يكفي للبدء، وواجب تنفذينه. أخذت عناوين الفيديوهات من نتائج بحث يوتيوب ولم أشاهدها كلها، فإن لم يناسبك فيديو أو لم يفتح، استخدمي زر «تعديل» أو رابط البحث. أفينيتي وفيجما يشرحان غالبًا بالإنجليزية في بعض الأقسام، ويمكنك تفعيل الترجمة من ⚙ في يوتيوب.</p>
+    <p class="note">كل قسم فيه فيديو واحد يكفي للبدء (والباقي بدائل)، وواجب تنفذينه. اخترت فيديوهات لمصممين يطبقون العمل بأنفسهم، ومعظمها بالإنجليزية: افتحي الفيديو ثم ⚙ ← الترجمة ← ترجمة تلقائية ← العربية. اخترتها من عناوين نتائج بحث يوتيوب ولم أشاهدها، فلا أضمن مدتها ولا جودتها. إن لم يعجبك فيديو أو لم يفتح فاستخدمي «تعديل» أو رابط البحث.</p>
     ${next ? `<div class="banner soft"><span>خطوتك التالية: <b>${U.esc(next.title)}</b></span><button class="btn small ghost" data-act="lessonTask" data-id="${next.id}">أضيفي تمرينها لليوم</button></div>` : ''}
     <div class="list">${list.length ? list.map(l => `<article class="card lesson">
       <header><h3>${U.esc(l.title)}</h3>${UI.chip(STATUS[l.status], l.status === 'done' ? 'good' : l.status === 'doing' ? 'warn' : '')}</header>

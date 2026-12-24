@@ -286,3 +286,5 @@ body.splashing{overflow:hidden}
 .brief-list dd{margin:2px 0 0;line-height:1.8}
 .portfolio-note{background:var(--good-bg);color:var(--good);border-radius:12px;padding:10px 14px;font-weight:700;text-align:center}
 .hero .muted-on.clamp{-webkit-line-clamp:3}
+
+.brief-more{margin:8px 0}.brief-more summary{cursor:pointer;font-weight:700;color:var(--primary,#3b2166);padding:8px 0}.hero{padding:18px;gap:10px}.hero h2{font-size:1.3rem}

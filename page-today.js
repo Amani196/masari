@@ -271,7 +271,7 @@ const Ch = M.Challenge = {
     if (c.status === 'done') body = `<p class="win">أنجزتِ تحدي اليوم. عودي غدًا لتحدٍ جديد.</p>${c.note ? `<p class="pre">${U.esc(c.note)}</p>` : ''}${M.Files.gallery(c.files)}`;
     else if (c.status === 'accepted') body = `${meta}<div class="row"><button class="btn" data-act="chDone">أنجزته</button><button class="btn ghost" data-act="timerTask" data-id="${U.esc(c.taskId || '')}" ${c.taskId ? '' : 'hidden'}>ابدئي جلسة</button></div>`;
     else body = `${meta}<div class="row"><button class="btn" data-act="chAccept">أقبل التحدي</button>${(c.swaps || 0) < 2 ? '<button class="btn ghost" data-act="chSwap">تحدٍ آخر</button>' : ''}</div>`;
-    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2>${x.sections ? `<p class="lead">${U.esc(x.intro)}</p><dl class="brief-list">${x.sections.map(s => `<div><dt>${U.esc(s[0])}</dt><dd>${U.esc(s[1])}</dd></div>`).join('')}</dl>` : `<p class="pre brief">${U.esc(x.desc)}</p>`}
+    return `<section class="card challenge"><span class="sticker">تحدي اليوم · ${C.challengeKinds[x.kind]}</span><h2>${U.esc(x.title)}</h2>${x.sections ? `<p class="lead">${U.esc(x.intro)}</p>${(() => { const row = s => `<div><dt>${U.esc(s[0])}</dt><dd>${U.esc(s[1])}</dd></div>`; return `<dl class="brief-list">${row(x.sections[0])}${row(x.sections[2])}</dl><details class="brief-more"><summary>الألوان ومعلومات مهمة لك</summary><dl class="brief-list">${row(x.sections[1])}${row(x.sections[3])}</dl></details>`; })()}` : `<p class="pre brief">${U.esc(x.desc)}</p>`}
       <p class="portfolio-note">${c.status === 'done' ? 'أضيفي هذا العمل إلى البورتفوليو الآن.' : 'نفذي هذه المهمة لنضيفها إلى البورتفوليو.'}</p>${body}</section>`;
   },
 };

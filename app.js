@@ -36,7 +36,7 @@ M.seed = async () => {
       else if (!(l.track in M.C.tracks)) { const up = { ...l, track: 'path' }; await M.DB.put('items', up); S.items.set(up.id, up); }
     }
   }
-  if ((S.meta.lessonsV || 0) < 4) {
+  if ((S.meta.lessonsV || 0) < 5) {
     /* دروس مختصرة: فيديو واحد وواجب. تُحدَّث نصوص الدروس دون المساس بتقدمك وملاحظاتك */
     const now = new Map(M.C.seedLessons().map(l => [l.id, l]));
     for (const l of S.list('lesson')) {
@@ -48,7 +48,7 @@ M.seed = async () => {
       else if (!(l.track in M.C.tracks)) { const up = { ...l, track: 'path' }; await M.DB.put('items', up); S.items.set(up.id, up); }
     }
   }
-  await S.saveMeta({ lessonsV: 4, seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
+  await S.saveMeta({ lessonsV: 5, seeded: [...new Set([...seeded, ...M.C.seedLessons().map(l => l.id)])], firstDay: S.meta.firstDay || U.today() });
 };
 
 M.route = () => { const h = location.hash.slice(1); return M.pages[h] ? h : 'today'; };
